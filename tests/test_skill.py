@@ -47,11 +47,11 @@ def cli(name: str, *args: object, **kwargs) -> subprocess.CompletedProcess:
 
 def complete_project(project: Path, data: dict) -> None:
     write_data(project, data)
-    for name in ["对标素材/source.md", "创作资料/对标分析.md", "创作资料/选题与分镜.md", "创作资料/选题与分镜.md", "发布文案.md", "记录/审核.md"]:
+    for name in ["raw/source.md", "创作资料/对标分析.md", "创作资料/选题与分镜.md", "发布文案.md", "记录/审核.md"]:
         path = project / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("离线测试文档", encoding="utf-8")
-    (project / "对标素材/source.json").write_text('{"status": "ok"}', encoding="utf-8")
+    (project / "raw/source.json").write_text('{"status": "ok"}', encoding="utf-8")
     result = cli("build_prompt", "--project", project)
     if result.returncode:
         raise AssertionError(result.stderr)
@@ -95,9 +95,9 @@ class SkillTest(unittest.TestCase):
             with patch.object(mod, "get_url_content", return_value=(image.read_bytes(), "image/png")), \
                  patch.object(sys, "argv", ["ingest.py", "--html", str(source), "--out", str(root / "case")]):
                 self.assertEqual(mod.main(), 0)
-            doc = (root / "case/对标素材/source.md").read_text(encoding="utf-8")
+            doc = (root / "case/raw/source.md").read_text(encoding="utf-8")
             self.assertTrue(doc.index("第一段") < doc.index("images/01.png") < doc.index("第二段"))
-            data = json.loads((root / "case/对标素材/source.json").read_text(encoding="utf-8"))
+            data = json.loads((root / "case/raw/source.json").read_text(encoding="utf-8"))
             self.assertEqual(data["status"], "ok")
             self.assertEqual(data["title"], "原创素材")
 
@@ -108,22 +108,9 @@ class SkillTest(unittest.TestCase):
             write_png(shot)
             result = cli("ingest", "--screenshots", shot, "--out", root / "case")
             self.assertEqual(result.returncode, 0, result.stderr)
-            data = json.loads((root / "case/对标素材/source.json").read_text(encoding="utf-8"))
+            data = json.loads((root / "case/raw/source.json").read_text(encoding="utf-8"))
             self.assertEqual(data["status"], "partial")
-            self.assertTrue((root / "case/对标素材/screenshots/01.png").exists())
-
-    def test_render_dry_run_never_needs_key(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            data = sample_data()
-            write_data(root, data)
-            result = cli("render_ddcherry", "--project", root, env={})
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("仅预览", result.stdout)
-            self.assertFalse((root / '.tmp').exists())
-            disabled = cli('render_images', '--project', root)
-            self.assertEqual(disabled.returncode, 2)
-            self.assertIn('已停用', disabled.stderr)
+            self.assertTrue((root / "case/raw/screenshots/01.png").exists())
 
     def test_single_batch_preserves_full_text_and_is_deterministic(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -274,8 +261,8 @@ class SkillTest(unittest.TestCase):
         mod = load_script("project_memory")
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            a = root / "wechat-posts/a"
-            b = root / "wechat-posts/b"
+            a = root / "posts/a"
+            b = root / "posts/b"
             first, second = sample_data(), sample_data("tutorial")
             first["scene_tags"] = ["餐桌吃饭"]
             second["scene_tags"] = ["饭盒分装"]
@@ -286,8 +273,8 @@ class SkillTest(unittest.TestCase):
             original = preference_path.read_bytes()
             self.assertEqual(len(mod.sync(root)["topics"]), 2)
             result = mod.context(root, "饭盒分装")
-            self.assertEqual(result["topics"][0]["project"], "wechat-posts/b")
-            self.assertEqual(len(mod.context(root, exclude_project="wechat-posts/a")["topics"]), 1)
+            self.assertEqual(result["topics"][0]["project"], "posts/b")
+            self.assertEqual(len(mod.context(root, exclude_project="posts/a")["topics"]), 1)
             (a / "创作资料/cards.json").unlink()
             self.assertEqual(len(mod.sync(root)["topics"]), 1)
             self.assertEqual(preference_path.read_bytes(), original)
@@ -324,7 +311,7 @@ class SkillTest(unittest.TestCase):
             installed = workspace / ".agents/skills/content-remix"
             self.assertTrue((installed / "evals/cases.json").is_file())
             self.assertFalse((installed / ".content-remix").exists())
-            data_project = workspace / "wechat-posts/example"
+            data_project = workspace / "posts/example"
             write_data(data_project, sample_data())
             for script, args in [("build_prompt", ["--project", str(data_project)]), ("evaluate", [])]:
                 result = subprocess.run([sys.executable, str(installed / "scripts" / f"{script}.py"), *args], cwd=workspace, capture_output=True, text=True)

@@ -11,7 +11,7 @@ class ReviewAgyTest(unittest.TestCase):
         profile = root / '.content-remix/account-profile.md'
         profile.parent.mkdir()
         profile.write_text('宝妈读者')
-        target = root / '对标资料/主题'
+        target = root / 'refs/主题'
         target.mkdir(parents=True)
         (target / '对标分析.md').write_text('来源')
         (target / '标题方案.md').write_text('T01 候选')

@@ -10,15 +10,15 @@ class OrganizedProjectTest(unittest.TestCase):
     def test_build_check_and_memory(self):
         with tempfile.TemporaryDirectory() as temp:
             workspace = Path(temp)
-            project = workspace / 'wechat-posts/example'
+            project = workspace / 'posts/example'
             (project / '创作资料').mkdir(parents=True)
             data = sample_data()
             resolve(project, '创作资料/cards.json').write_text(json.dumps(data, ensure_ascii=False))
-            for name in ['对标素材/source.md', '创作资料/对标分析.md', '创作资料/选题与分镜.md', '发布文案.md', '记录/审核.md']:
+            for name in ['raw/source.md', '创作资料/对标分析.md', '创作资料/选题与分镜.md', '发布文案.md', '记录/审核.md']:
                 path = resolve(project, name)
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text('测试内容')
-            resolve(project, '对标素材/source.json').write_text('{"status":"ok"}')
+            resolve(project, 'raw/source.json').write_text('{"status":"ok"}')
             for card in data['cards']:
                 write_png(resolve(project, '图片') / f'{card["index"]:02d}.png')
             result = cli('build_prompt', '--project', project)

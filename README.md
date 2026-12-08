@@ -12,30 +12,40 @@ bash install.sh all --force
 
 安装副本位于项目`.agents/skills/content-remix`（Codex与agy共用）和`.claude/skills/content-remix`。可用`bash install.sh agy --force`仅安装共享副本；`all`只安装共享目录一次，不创建`.agent/`，不写全局目录。修改源文件后同步，重新开会话加载。个人作品、偏好和风格不打包进安装副本。Pillow用于实际生图后的解码及白底处理，离线提示词生成只需Python标准库。
 
-## 项目结构
+## 仓库与工作区结构
+
+本仓库仅维护可复用的 Skill 源码（`SKILL.md`、`scripts/`、`references/`、`evals/`、`tests/`、`docs/`、`install.sh`）；个人账号定位、对标素材与文章保存在独立工作区（如本地暂存的 `workspace/`，已列入 `.gitignore`，不随 Skill 分发）。流程图见 [docs/workflow.md](docs/workflow.md)，文件与目录规范见 [docs/conventions.md](docs/conventions.md)。
+
+工作区目录结构：
 
 ```text
-wechat-posts/日期-主题/
-├── 图片/01.png…
-├── 发布文案.md
-├── 创作提示词.md
-├── 创作资料/
-│   ├── cards.json
-│   ├── 对标引用.json
-│   ├── 选题承接.md
-│   ├── 选题与分镜.md
-│   └── 创作约束.md
-└── 记录/
-    ├── 审核.md
-    ├── 发布数据.md
-    └── 生成记录.json
+<workspace>/
+├── .content-remix/             # 账号定位、偏好、暂用画风、历史选题与真实案例
+├── refs/对标主题/
+│   ├── raw/                    # 原网页、正文与图片（original.html / source.json / source.md / images/）
+│   ├── 对标分析.md
+│   └── 标题方案.md
+└── posts/日期-主题/
+    ├── 图片/01.png…            # 可选
+    ├── 发布文案.md
+    ├── 创作提示词.md
+    ├── 创作资料/
+    │   ├── 大纲.md
+    │   ├── cards.json
+    │   ├── 对标引用.json       # reference_path 指向 ../../refs/对标主题
+    │   ├── 选题承接.md
+    │   ├── 选题与分镜.md
+    │   └── 创作约束.md
+    └── 记录/
+        ├── 审核.md
+        └── 发布数据.md
 ```
 
 只支持此目录，不兼容旧路径。当前内容源是`创作资料/cards.json`。过程文件在`.tmp/`，采用成品并更新记录后直接删除，不归档或默认保存版本快照。
 
 ## 默认选题原则
 
-从一个对标演变10个不同主题，按原标题公式拟标题，将原素材、原文拆解和标题方案统一保存于`对标资料/对标主题/`，与原创文章分离。每篇用`创作资料/对标引用.json`引用共享资料（schema_version: 1，reference_path相对文章根目录），不再复制素材。既有本地素材项目仍可检查，不自动迁移已发布记录。既不做同题换皮，也不变成只有赛道关联的泛题。记录原文机制、主题区别及稳定ID；未选标题长期保留，同一对标可以关联多篇独立文章。
+从一个对标演变10个不同主题，按原标题公式拟标题，将原素材、原文拆解和标题方案统一保存于`refs/对标主题/`（原始抓取文件位于`raw/`），与原创文章分离。每篇用`创作资料/对标引用.json`引用共享资料（schema_version: 1，reference_path相对文章根目录），不再复制素材。既有本地素材项目仍可检查，不自动迁移已发布记录。既不做同题换皮，也不变成只有赛道关联的泛题。记录原文机制、主题区别及稳定ID；未选标题长期保留，同一对标可以关联多篇独立文章。
 
 ## 独立标题策划
 
@@ -68,7 +78,7 @@ python3 scripts/build_prompt.py --project "$PROJECT"
 
 将`创作提示词.md`完整代码块一次提交给ChatGPT，包括全组设定和每张准确文案。不先试首张、不逐张确认、不逐张生成。网页端输出数量受模型与界面限制，不把提示词交付声称为实际图片完成；不自动补图或拆拼图，也不默认要求回传检查。
 
-当前交付止于完整提示词。由用户在ChatGPT网页端手动生成，不调用DDCherry、OpenAI或宿主生图工具。DDCherry本次整组测试即使传n=4也返回单张拼图；相关脚本保留为历史实验，不在当前流程中使用，不推断所有API均不支持多图。
+当前交付止于完整提示词。由用户在ChatGPT网页端手动生成，不调用生图API或宿主生图工具，历史实验性API生图脚本已从本Skill移除。
 
 无需配置API或安装Pillow即可编译提示词。提示词交付即完成任务，不把回传或图片审核作为后续待办。默认检查仅针对选题、文案、分镜和提示词；只有用户另行明确请求时才检查图片。已有生成记录仅作为历史事实保留，新提示词项目不要求生成记录。
 
@@ -86,7 +96,7 @@ python3 scripts/build_prompt.py --project "$PROJECT"
 
 ```bash
 .venv/bin/python -m unittest discover -s tests -v
-.venv/bin/python scripts/evaluate.py --out creative-evaluation.md
+.venv/bin/python scripts/evaluate.py --out reports/creative-evaluation.md
 .venv/bin/python scripts/quality_check.py --project "$PROJECT"
-python3 scripts/project_memory.py sync --workspace "$PWD"
+python3 scripts/project_memory.py sync --workspace "$WORKSPACE"
 ```

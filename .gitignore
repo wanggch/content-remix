@@ -27,8 +27,15 @@ Thumbs.db
 *.swo
 *~
 
+# Local skill installations, build outputs, reports, and personal workspace
+.agents/
+.claude/
+dist/
+reports/
+workspace/
+
 # Generated intermediate images (not deliverables)
-wechat-posts/*/.tmp/
+posts/*/.tmp/
 
 # Logs
 *.log

@@ -65,8 +65,8 @@ def effective_preferences(entries: list[dict]) -> list[dict]:
 
 def sync(workspace: Path) -> dict:
     topics = []
-    from project_paths import resolve
-    for project in sorted((workspace / "wechat-posts").glob("*")):
+    from project_paths import POSTS, resolve
+    for project in sorted((workspace / POSTS).glob("*")):
         if not project.is_dir() or not resolve(project, '创作资料/cards.json').is_file():
             continue
         data = load_project(project)

@@ -5,7 +5,7 @@
 `evals/cases.json` 保存四种结构的合成回归案例及预期检查点；它们用于验证流程规则，均未获用户作品认可。不能据此声称文案质量、审美或发布表现已经得到用户验证。
 
 ```bash
-python3 "$SKILL_DIR/scripts/evaluate.py" --out "$WORKSPACE/creative-evaluation.md"
+python3 "$SKILL_DIR/scripts/evaluate.py" --out "$WORKSPACE/reports/creative-evaluation.md"
 ```
 
 脚本运行固定数据，验证结构路由、单文件交付、准确文案保留和角色/场景规则，并生成报告。报告把程序性检查和待语义检查分别列出。本轮代理的文本语义审查单独保存在 `evals/semantic-review.md`，修改案例后应重新审查并更新该记录。失败时不更新Skill安装副本，先修复再验证。

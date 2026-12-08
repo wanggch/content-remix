@@ -8,7 +8,7 @@ import struct
 import sys
 from pathlib import Path
 
-from project_paths import resolve, source_root
+from project_paths import SOURCE, resolve, source_root
 from build_prompt import BATCH_PATH, CONTRACT_PATH, DIMENSIONS, load_project, render_batch, render_contract
 
 REQUIRED = [ "创作资料/选题与分镜.md",
@@ -37,12 +37,12 @@ def inspect(root: Path, *, check_images: bool = False) -> tuple[list[str], list[
     try:
         material = source_root(root)
         if not (material / 'source.md').is_file() or not (material / 'source.md').stat().st_size:
-            errors.append('缺少或为空：对标素材/source.md（含共享引用）')
+            errors.append(f'缺少或为空：{SOURCE}/source.md（含共享引用）')
         if not (root / '创作资料/对标引用.json').exists() and not (root / '创作资料/对标分析.md').is_file():
             errors.append('缺少：创作资料/对标分析.md')
     except (OSError, ValueError) as exc:
         errors.append(f'对标引用不可用：{exc}')
-        material = root / '对标素材'
+        material = root / SOURCE
     data = None
     try:
         data = load_project(root)
@@ -87,7 +87,7 @@ def inspect(root: Path, *, check_images: bool = False) -> tuple[list[str], list[
         if not isinstance(source, dict) or source.get("status") != "ok":
             warnings.append("源文素材不完整或需人工图像阅读")
     except (OSError, ValueError):
-        warnings.append("缺少有效的 对标素材/source.json；来源完整性尚未核实")
+        warnings.append(f"缺少有效的 {SOURCE}/source.json；来源完整性尚未核实")
     info.append("结构校验不包含审美、生活语感、事实性、视觉畸形与原创人工审核")
     return errors, warnings, info
 

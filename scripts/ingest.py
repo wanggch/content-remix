@@ -200,8 +200,8 @@ def main() -> int:
         ap.error("--max-images 必须在 0..100 范围")
 
     root = Path(args.out).expanduser().resolve()
-    from project_paths import resolve
-    source_dir = resolve(root, "对标素材")
+    from project_paths import SOURCE, resolve
+    source_dir = resolve(root, SOURCE)
     (source_dir / "images").mkdir(parents=True, exist_ok=True)
     (source_dir / "screenshots").mkdir(parents=True, exist_ok=True)
     for name in ["创作资料", "记录", "图片"]:

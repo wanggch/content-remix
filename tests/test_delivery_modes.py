@@ -57,6 +57,19 @@ class DeliveryModesTest(unittest.TestCase):
             mod.apply(root, profile, include_layout=True)
             self.assertEqual(json.loads(path.read_text())['layout'], 'other')
 
+    def test_style_does_not_copy_characters(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data = sample_data()
+            complete_project(root, data)
+            profile = root / 'style.json'
+            profile.write_text(json.dumps({'id': 'test', 'status': 'provisional', 'style_guide': '新风格', 'layout': '新版式', 'characters': '不应复制'}))
+            load_script('apply_style').apply(root, profile)
+            actual = json.loads((root / '创作资料/cards.json').read_text())
+            self.assertEqual(actual['characters'], data['characters'])
+            self.assertEqual(actual['cards'], data['cards'])
+            self.assertEqual(actual['style_guide'], '新风格')
+
     def test_prompt_uses_neutral_structure_and_prompt_endpoint(self):
         text = load_script('build_prompt').render_batch(sample_data())
         self.assertIn('并列卡片', text)
