@@ -9,7 +9,6 @@ SOURCE = Path('raw')
 POSTS = Path('posts')
 REFS = Path('refs')
 IMAGES = Path('图片')
-TEMP = Path('.tmp/generated')
 
 
 def source_root(root):

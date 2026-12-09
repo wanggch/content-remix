@@ -9,7 +9,7 @@ import struct
 import sys
 from pathlib import Path
 
-from project_paths import SOURCE, resolve, source_root
+from project_paths import IMAGES, POSTS, REFS, SOURCE, resolve, source_root
 from build_prompt import BATCH_PATH, CONTRACT_PATH, DIMENSIONS, load_project, render_batch, render_contract
 
 REQUIRED = [ "创作资料/选题与分镜.md",
@@ -79,7 +79,7 @@ def inspect(root: Path, *, check_images: bool = False) -> tuple[list[str], list[
                 warnings.append("提示词独立复核未完成，不能视为已通过独立审查")
             else:
                 hashes = review.get("input_sha256")
-                workspace = root.parents[1] if len(root.parents) >= 2 and root.parent.name == "posts" else root.parent
+                workspace = root.parents[1] if len(root.parents) >= 2 and root.parent.name == POSTS.name else root.parent
                 stale = False
                 if isinstance(hashes, dict):
                     for rel_path, expected_sha in hashes.items():
@@ -102,19 +102,17 @@ def inspect(root: Path, *, check_images: bool = False) -> tuple[list[str], list[
         cards = data["cards"]
         ratio_w, ratio_h = map(int, data["aspect_ratio"].split(":"))
         expected_ratio = ratio_w / ratio_h
-        generated = sum((resolve(root, ".tmp/generated") / f"{card['index']:02d}.png").is_file() for card in cards)
-        final = sum((resolve(root, "图片") / f"{card['index']:02d}.png").is_file() for card in cards)
-        info.append(f"可选生成目录图片：{generated}/{len(cards)}；带字成品图：{final}/{len(cards)}")
+        final = sum((resolve(root, IMAGES) / f"{card['index']:02d}.png").is_file() for card in cards)
+        info.append(f"带字成品图：{final}/{len(cards)}")
         for card in cards:
-            for folder in (".tmp/generated", "图片"):
-                image = resolve(root, folder) / f"{card['index']:02d}.png"
-                if image.is_file():
-                    try:
-                        width, height = png_dimensions(image)
-                        if folder == "图片" and abs(width / height - expected_ratio) > 0.015:
-                            warnings.append(f"{folder}/{image.name} 宽高比偏离 {data['aspect_ratio']}（{width}x{height}）")
-                    except (OSError, ValueError) as exc:
-                        errors.append(f"{folder}/{image.name} 文件无效：{exc}")
+            image = resolve(root, IMAGES) / f"{card['index']:02d}.png"
+            if image.is_file():
+                try:
+                    width, height = png_dimensions(image)
+                    if abs(width / height - expected_ratio) > 0.015:
+                        warnings.append(f"{IMAGES}/{image.name} 宽高比偏离 {data['aspect_ratio']}（{width}x{height}）")
+                except (OSError, ValueError) as exc:
+                    errors.append(f"{IMAGES}/{image.name} 文件无效：{exc}")
         if final < len(cards):
             warnings.append("最终带字图未全部生成；不可宣称公众号配图成品已完成")
     try:
@@ -127,11 +125,55 @@ def inspect(root: Path, *, check_images: bool = False) -> tuple[list[str], list[
     return errors, warnings, info
 
 
+def inspect_reference(ref: Path) -> tuple[list[str], list[str]]:
+    """对标目录只检查素材与拆解是否齐全；未拆解的对标仅提示，不算失败。"""
+    errors: list[str] = []
+    warnings: list[str] = []
+    source = ref / SOURCE / "source.md"
+    if not source.is_file() or not source.stat().st_size:
+        errors.append(f"缺少或为空：{SOURCE}/source.md")
+    try:
+        meta = json.loads((ref / SOURCE / "source.json").read_text(encoding="utf-8"))
+        if not isinstance(meta, dict) or meta.get("status") != "ok":
+            warnings.append("采集状态不是 ok，素材可能不完整")
+    except (OSError, ValueError):
+        warnings.append(f"缺少有效的 {SOURCE}/source.json；来源完整性尚未核实")
+    for name in ("对标分析.md", "标题方案.md"):
+        if not (ref / name).is_file():
+            warnings.append(f"尚未建立：{name}")
+    return errors, warnings
+
+
+def inspect_workspace(workspace: Path, *, check_images: bool = False) -> tuple[list[tuple[str, list[str], list[str]]], int, int]:
+    results = []
+    for ref in sorted(p for p in (workspace / REFS).glob("*") if p.is_dir()):
+        errors, warnings = inspect_reference(ref)
+        results.append((str(ref.relative_to(workspace)), errors, warnings))
+    for project in sorted(p for p in (workspace / POSTS).glob("*") if p.is_dir()):
+        errors, warnings, _ = inspect(project, check_images=check_images)
+        results.append((str(project.relative_to(workspace)), errors, warnings))
+    return results, sum(bool(r[1]) for r in results), sum(bool(r[2]) for r in results)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--project", type=Path, required=True)
+    target = ap.add_mutually_exclusive_group(required=True)
+    target.add_argument("--project", type=Path, help="检查单篇文章目录")
+    target.add_argument("--workspace", type=Path, help="检查工作区内全部对标（refs/）与文章（posts/）")
     ap.add_argument('--check-images', action='store_true', help='显式检查已有图片；默认仅检查文本与编译')
     args = ap.parse_args()
+    if args.workspace:
+        workspace = args.workspace.expanduser().resolve()
+        results, failed, warned = inspect_workspace(workspace, check_images=args.check_images)
+        for name, errors, warnings in results:
+            state = "FAIL" if errors else "WARN" if warnings else "OK"
+            print(f"[{state}] {name}")
+            for message in errors:
+                print(f"  FAIL: {message}")
+            for message in warnings:
+                print(f"  WARN: {message}")
+        print(f"检查完成：共 {len(results)} 项，FAIL {failed} 项，WARN {warned} 项")
+        return 1 if failed else 0
     errors, warnings, info = inspect(args.project.expanduser().resolve(), check_images=args.check_images)
     for prefix, messages in [("INFO", info), ("WARN", warnings), ("FAIL", errors)]:
         for message in messages:

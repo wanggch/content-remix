@@ -8,15 +8,15 @@ from project_paths import CARDS
 
 def apply(project, profile, *, include_layout=False):
     path = Path(project) / CARDS
-    data = json.loads(path.read_text())
-    style = json.loads(Path(profile).read_text())
+    data = json.loads(path.read_text(encoding='utf-8'))
+    style = json.loads(Path(profile).read_text(encoding='utf-8'))
     for key in (['style_guide', 'layout'] if include_layout else ['style_guide']):
         if not isinstance(style.get(key), str) or not style[key].strip():
             raise ValueError(f'风格缺少{key}')
         data[key] = style[key]
     data['style_profile'] = {'id': style['id'], 'status': style['status']}
     temp = path.with_suffix('.tmp')
-    temp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n')
+    temp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     temp.replace(path)
 
 

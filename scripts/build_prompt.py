@@ -19,8 +19,7 @@ DIMENSIONS = {
     "tone": "语言语感", "visual": "通用视觉",
 }
 PLACEHOLDER = re.compile(r"〔[^〕\n]*〕|\{\{[^}\n]*\}\}|【(?:填写|填入|粘贴|待填)[^】\n]*】")
-BATCH_PATH = Path("创作提示词.md")
-CONTRACT_PATH = Path("创作资料/创作约束.md")
+from project_paths import BATCH as BATCH_PATH, CARDS, CONTRACT as CONTRACT_PATH, resolve
 
 
 def require_text(obj: dict, key: str, location: str) -> str:
@@ -74,7 +73,7 @@ def validate(data: object, *, require_cards: bool = True) -> dict:
         if type(card.get("index")) is not int or card["index"] != index:
             raise ValueError(f"第 {index} 张 index 必须为 {index}")
         if "image_prompt" in card:
-            raise ValueError(f"第 {index} 张请使用 scene；image_prompt 已由脚本即时组合")
+            raise ValueError(f"第 {index} 张请使用 scene；不保存 image_prompt，提示词由脚本编译")
         for field in ("role", "scene", "caption", "alt"):
             require_text(card, field, f"第 {index} 张")
         if 'text_regions' in card:
@@ -104,8 +103,7 @@ def validate(data: object, *, require_cards: bool = True) -> dict:
 
 
 def load_project(project: Path, *, require_cards: bool = True) -> dict:
-    from project_paths import resolve
-    return validate(json.loads(resolve(project, "创作资料/cards.json").read_text(encoding="utf-8")), require_cards=require_cards)
+    return validate(json.loads(resolve(project, CARDS).read_text(encoding="utf-8")), require_cards=require_cards)
 
 
 def common_prompt(data: dict) -> str:
@@ -135,16 +133,6 @@ def card_section(card: dict) -> str:
         bubble_region = "第一行" if line_count == 1 else f"前{line_count}行"
         text += f"文字分区：{bubble_region}放气泡，其余文字按指定换行放底部解释区；解释不得塞进气泡。\n"
     return text
-
-
-def image_prompt(data: dict, card: dict) -> str:
-    """仅供可选 API 在内存中组合请求，不交付独立提示词文件。"""
-    return "生成一张独立带字图片，不拼图。\n" + common_prompt(data) + "\n\n" + card_section(card)
-
-
-def batch_prompt(data: dict) -> str:
-    """Same complete batch text for ChatGPT and the one-call renderer."""
-    return render_batch(data).split('```text\n', 1)[1].split('\n```', 1)[0]
 
 
 def render_batch(data: dict) -> str:
@@ -190,7 +178,6 @@ def main() -> int:
         if not args.contract_only:
             outputs[BATCH_PATH] = render_batch(data)
         for relative, text in outputs.items():
-            from project_paths import resolve
             target = resolve(project, relative)
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(text, encoding="utf-8")

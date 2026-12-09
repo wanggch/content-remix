@@ -119,8 +119,9 @@ python3 scripts/review_agy.py --workspace "$WORKSPACE" --target "$PROJECT" --sta
 `quality_check.py`默认仅检查文本与编译（含独立复核记录哈希时效与文字分区超长预警），图片检查需显式加`--check-images`。`apply_style.py`默认只应用画风，覆盖排版需显式加`--include-layout`。新作多文字区使用`text_regions`声明类型、位置和准确文字，不强制气泡在顶、解释在底。
 
 ```bash
-# 单篇检查与历史索引更新
+# 单篇检查、整个工作区检查（全部对标与文章）与历史索引更新
 python3 scripts/quality_check.py --project "$PROJECT"
+python3 scripts/quality_check.py --workspace "$WORKSPACE"
 python3 scripts/project_memory.py sync --workspace "$WORKSPACE"
 
 # 修改 Skill 后，在源码仓根目录执行，再重新安装到工作区
