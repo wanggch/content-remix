@@ -96,6 +96,13 @@ def validate(data: object, *, require_cards: bool = True) -> dict:
             body = require_text(card, "body_text", f"第 {index} 张")
             if card["caption"] != bubble + "\n" + body:
                 raise ValueError(f"第 {index} 张 caption 与气泡、底文不一致")
+    if "cover" in data:
+        # 贴图文章第 1 张即信息流封面；hook 必须取自第 1 张的准确文字，不另加入画文字。
+        if not isinstance(data["cover"], dict):
+            raise ValueError("cover 必须是对象")
+        hook = require_text(data["cover"], "hook", "cover")
+        if hook not in cards[0]["caption"]:
+            raise ValueError("cover.hook 必须是第 1 张图片内准确文字中的一段")
     for key in ("scene_tags", "action_tags"):
         if key in data and (not isinstance(data[key], list) or any(not isinstance(v, str) or not v.strip() for v in data[key])):
             raise ValueError(f"{key} 必须是非空文本组成的数组")
@@ -119,9 +126,12 @@ def common_prompt(data: dict) -> str:
     )
 
 
-def card_section(card: dict) -> str:
+def card_section(card: dict, cover: dict | None = None) -> str:
     text = (f"【{card['index']:02d}｜{card['role']}】\n画面：{card['scene']}\n"
             f"图片内准确文字（保留换行）：\n{card['caption']}\n")
+    if cover and card['index'] == 1:
+        text += (f"封面要求：本张同时是文章封面，在信息流里会被缩小显示。「{cover['hook']}」必须是画面中最大、最醒目的文字，"
+                 "与背景对比强烈，缩小到约三分之一宽度时仍能看清；人物和主要动作集中在画面中部，不被文字遮挡。\n")
     if 'text_regions' in card:
         start = 1
         for region in card['text_regions']:
@@ -137,7 +147,7 @@ def card_section(card: dict) -> str:
 
 def render_batch(data: dict) -> str:
     count = len(data["cards"])
-    sections = "\n".join(card_section(card) for card in data["cards"])
+    sections = "\n".join(card_section(card, data.get("cover")) for card in data["cards"])
     return (
         "# 创作提示词\n\n"
         "复制下方整个代码块到支持图片生成的 ChatGPT 对话。所有创作设定均在此文件中；无需读取本地文件。"

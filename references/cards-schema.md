@@ -52,6 +52,7 @@
 - 每张必须含连续整数 `index`、非空 `role`、`scene`、`caption`、`alt`。scene只描述当前画面；caption只保存完整准确入画文字。不保存 `image_prompt`。
 - 新作有多个文字区时使用 `text_regions` 数组，每项含 `kind`（heading/body/bubble）、`position`（明确位置与气泡说话者）、`text`（准确文字）。caption 必须严格等于各区text按数组顺序用一个换行拼接；编译器按行号输出分区，位置由position决定，不强制解释在底部。例：`[{"kind":"heading","position":"顶部","text":"观点标题"},{"kind":"body","position":"标题下方","text":"解释第一行\n解释第二行"},{"kind":"bubble","position":"下方漫画中妻子头顶，尾指妻子","text":"一句台词"}]`。在JSON文件中换行应转义为\\n。
 - 已有 `bubble_text`、`body_text` 仅表示旧版顶部气泡＋底部解释布局，caption为二者换行拼接；不能与text_regions混用。无需迁移已发布作品。单文字区可仅写caption与layout。
+- 可选 `cover`：`{"hook": "第1张中最能吸引点击的一段准确文字"}`。贴图文章第1张就是信息流封面，hook必须是第1张caption里的原文，不额外加字；编译时只在第1张追加封面可读性要求。未设置时提示词不变，检查只给INFO提醒。
 - 不留模板占位符，不嵌入代码块。脚本保留原始文案，不自行润色、缩句或替换标点。
 
 ## 输出
@@ -66,6 +67,7 @@ posts/日期-主题/
 ├── 创作提示词.md           # 唯一整组提示词交付文件
 ├── 发布文案.md
 ├── 记录/审核.md
+├── 记录/发布数据.json     # publish_data.py 追加的数据快照
 ├── .tmp/                  # 临时文件，采用后删除
 └── 图片/                 # 可选，实际带字图片
 ```

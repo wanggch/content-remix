@@ -7,6 +7,7 @@
 - `account-profile.md`：当前账号定位入口；区分已确认、当前采用、尚未确认，保存受众、价值、内容边界、标题、视觉与交付规则。创作前必读，context返回完整文本；缺失或空文件明确报告，不编造。个人档案不随Skill安装分发。
 - `preferences.json`：版本1，entries数组；每项含kind、key、value、evidence、scope。可选status为active或superseded，省略时视为active。过时记录保留原证据、标superseded并说明替代原因，不参与有效偏好输出。
 - `topic-history.json`：从当前 `posts/*/创作资料/cards.json` 重建的选题索引，含主题、结构、具体场景、动作与项目路径。
+- 文章有`记录/发布数据.json`时，索引附带最近一次数据（publish字段），context另返回recent_performance。数据由用户报告，只并列参考，不归因。
 - 索引只说明策划曾存在，不等于用户认可、成功发布或运营效果好。删除项目后重新sync会清除对应索引，不复活失败作品。
 
 ## 创作前读取

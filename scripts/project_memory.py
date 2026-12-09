@@ -10,6 +10,7 @@ import tempfile
 from pathlib import Path
 
 from build_prompt import load_project
+from publish_data import summary as publish_summary
 
 MEMORY_DIR = ".content-remix"
 
@@ -90,10 +91,14 @@ def sync(workspace: Path) -> dict:
             "scene_tags": data.get("scene_tags", []), "action_tags": data.get("action_tags", []),
             "scenes": [card["scene"] for card in data["cards"]],
             "roles": [card["role"] for card in data["cards"]],
-            "status": "策划已建档；本索引未汇总认可与发布数据，请查看项目记录及案例",
+            "status": "策划已建档；本索引不汇总用户认可，请查看项目记录及案例",
         }
         if ref_label:
             topic_item["reference"] = ref_label
+        published = publish_summary(project)
+        if published:
+            # 仅为用户报告的最近一次数据，不代表作品质量或可归因的效果。
+            topic_item["publish"] = published
         topics.append(topic_item)
     # 仅在全部项目可解析后更新索引，避免错误时覆盖有效历史。
     entries = preferences(workspace)
@@ -141,8 +146,12 @@ def context(workspace: Path, query: str = "", exclude_project: str = "") -> dict
     if profile_path.is_file():
         content = profile_path.read_text(encoding='utf-8')
         profile.update(status='available' if content.strip() else 'empty', content=content)
+    performance = sorted((t for t in history["topics"] if t.get("publish", {}).get("latest")),
+                         key=lambda t: t["project"], reverse=True)[:5]
     return {"account_profile": profile, "preferences": effective_preferences(entries), "topics": topics[:10],
-            "note": "text_overlap 仅为字面重合数量，供人工检查重复主题、场景与动作；不代表语义相似度或传播效果。当前用户指令优先于历史偏好。"}
+            "recent_performance": [{"project": t["project"], "title": t["title"], **t["publish"]} for t in performance],
+            "note": "text_overlap 仅为字面重合数量，供人工检查重复主题、场景与动作；不代表语义相似度或传播效果。"
+                    "recent_performance 为用户报告的最近数据，样本少、时点不一，只作参考，不归因。当前用户指令优先于历史偏好。"}
 
 
 def main() -> int:

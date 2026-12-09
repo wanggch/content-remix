@@ -69,6 +69,8 @@ def inspect(root: Path, *, check_images: bool = False) -> tuple[list[str], list[
                     lines = region["text"].splitlines()
                     if len(lines) > 2 or any(len(line) > 14 for line in lines):
                         warnings.append(f"第 {card['index']} 张气泡超过 2 行或单行超过 14 字，可能遮挡人物")
+        if "cover" not in data:
+            info.append("未设置 cover：第 1 张即信息流封面，建议在 cards.json 指定封面钩子文字（cover.hook）")
         if any(data["format_contract"][key]["source"] == "unknown" for key in DIMENSIONS):
             warnings.append("创作约束中有未知素材，不能宣称已完成对应对标拆解")
     review_record = resolve(root, "记录/提示词独立复核.json")

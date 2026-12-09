@@ -9,6 +9,7 @@
 - **分阶段创作**：确认标题后出大纲，确认大纲后写发布文案和逐图分镜。
 - **定位与画风复用**：参考账号定位、历史偏好和当前画风。
 - **agy 独立复核**：标题库和完整提示词交付前各请 agy 独立审查一次，记录处置。
+- **发布数据闭环**：按 24h/72h/7d 记录各篇和对标的后台数据，汇总成并列对比表，选题时可参考；只记事实，不归因。
 - **提示词编译与检查**：检查文案、分镜和提示词，交付整组配图提示词；不自动生图或发布，图片审核按需进行。
 
 ## 安装与依赖
@@ -48,7 +49,7 @@ bash ../install.sh all --force
     │   └── 创作约束.md
     └── 记录/
         ├── 审核.md
-        └── 发布数据.md
+        └── 发布数据.json       # publish_data.py 追加的数据快照
 ```
 
 只支持此目录，不兼容旧路径。当前内容源是`创作资料/cards.json`。过程文件在`.tmp/`，采用成品并更新记录后直接删除，不归档或默认保存版本快照。
@@ -105,6 +106,20 @@ python3 scripts/review_agy.py --workspace "$WORKSPACE" --target "$PROJECT" --sta
 ```
 
 报告与元数据写入目标目录`记录/`下的`标题独立复核.md/json`或`提示词独立复核.md/json`，并记录输入哈希；输入变化后原报告视为过期。复核只提供建议，不自动应用，`review_returned`不等于审核通过；调用失败如实记录，不能当作已复核。
+
+## 发布数据
+
+发布后 24 小时、72 小时、7 天各记录一次。只记用户实际报告的指标，缺的不补 0；时点不明就不写 `--window`。可用指标：`--exposure`（曝光）、`--reads`、`--likes`、`--wows`（在看）、`--shares`、`--favorites`、`--comments`、`--follows`（新增关注）。
+
+```bash
+python3 scripts/publish_data.py record --workspace "$WORKSPACE" --target "$PROJECT" --window 24h --reads 64 --likes 1 --note '用户原话'
+python3 scripts/publish_data.py benchmark --workspace "$WORKSPACE" --target "$REFERENCE" --reads 12000 --note '对标页面显示'
+python3 scripts/publish_data.py report --workspace "$WORKSPACE" --out reports/发布数据.md
+```
+
+数据存于文章的 `记录/发布数据.json` 和对标的 `记录/对标数据.json`，快照只追加不覆盖。`report` 按同一观察窗口并列各篇数据，并按对标、结构分组；`project_memory.py sync` 会把最近数据写进历史索引。
+
+第 1 张图同时是信息流封面。在 `cards.json` 写 `cover.hook`（取第 1 张准确文字中的一段），编译时会要求这段文字在缩略图下仍然醒目。
 
 ## 检查与验证
 

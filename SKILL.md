@@ -29,7 +29,7 @@ posts/日期-文章主题/
 ├── 图片/                       # 可选，不作为提示词交付条件
 └── 记录/
     ├── 审核.md
-    └── 发布数据.md             # 有实际反馈再记录
+    └── 发布数据.json           # publish_data.py 写入的数据快照，有实际反馈再记录
 ```
 
 标题库可长期复用，允许同一对标多篇，不将它当过程文件删除。每篇目录独立，不覆盖已有稿件。最终准确文案、人物、场景与文字分区以cards.json为唯一内容源；大纲只存观点与结构，不维护另一套最终文案。约束与提示词由脚本编译，不手改。过程文件按要求删除，不归档；不得擅删有效成品、标题库与确认依据。
@@ -42,7 +42,7 @@ posts/日期-文章主题/
 python3 "$SKILL_DIR/scripts/project_memory.py" context --workspace "$WORKSPACE" --query '本次主题'
 ```
 
-本次明确要求优先，历史明确偏好优先于推测。区分读者、叙述对象、正文代词与分享对象；宝妈不等于每篇写育儿，也不因原文对丈夫说你就判男性受众。项目人称遵守本次明确要求，不把单篇修改默认为永久定位。定位缺失标未知，不编造。
+context 返回的recent_performance是用户报告的最近数据，可作为选题和标题的参考，样本少、时点不一，不据此归因。本次明确要求优先，历史明确偏好优先于推测。区分读者、叙述对象、正文代词与分享对象；宝妈不等于每篇写育儿，也不因原文对丈夫说你就判男性受众。项目人称遵守本次明确要求，不把单篇修改默认为永久定位。定位缺失标未知，不编造。
 
 读取暂用`.content-remix/styles/current.json`与相关案例，必要时实际看认可样图；认可、发布数据与代理自评分开。画风可复用，不固定人物、主题、排版。apply_style.py默认只复制画风；显式--include-layout才覆盖排版。
 
@@ -74,7 +74,7 @@ python3 "$SKILL_DIR/scripts/build_prompt.py" --project "$PROJECT" --contract-onl
 
 再写每张role、scene、caption、alt与标签。多文字区用text_regions（kind/position/text），caption为各区text换行拼接，不强制解释在底部。旧bubble_text/body_text仅用于原有顶部气泡＋底部解释，不混用。每图一个主要观点，保留完整解释与生活细节，分镜记录画面信息、文字补充与删图损失。
 
-默认独立3:4，图数随已确认大纲，不机械四图。parallel可跨时空，story注意因果，contrast保持可比，tutorial步骤完整。
+第1张同时是信息流封面：在cards.json写cover.hook，取第1张准确文字中最能吸引点击的一段，编译时会要求它在缩略图下仍醒目可读。默认独立3:4，图数随已确认大纲，不机械四图。parallel可跨时空，story注意因果，contrast保持可比，tutorial步骤完整。
 
 沿用已确认标题，正文完成后只检查兑现，不重新默认交付3个标题或擅自换标题。如发现承诺不能兑现，回到标题/大纲确认，而不是为迁就文案偷偷改变。然后编译：
 
@@ -103,4 +103,11 @@ quality_check.py默认检查文本、结构与编译，不判断用户是否真�
 
 不调用图片工具或API，不试首张、不逐张生成、不自动打开图片，不要求回传或图片审核。提示词交付即结束，不把缺图列为待办，不声称图片已生成。只有用户以后另行明确请求，才检查实际图片（quality_check.py --check-images），按可选图片规则给结论，不自动重试或提供定向修图。
 
-真实反馈保存原话、认可范围与现行文件引用，不默认快照。发布数据追加记录，缺时点不猜，不将单次效果归因于某个改动。修改Skill后运行tests与evaluate.py，区分机械验证和待真实任务验证。
+交付时提醒用户：发布后24小时、72小时、7天各回报一次后台数据（阅读、点赞、分享等，能看到曝光和来源更好）。用户报告数据时用publish_data.py追加，只记用户说出的指标，缺的不补0，时点不明就不填窗口；原话写入--note：
+
+```bash
+python3 "$SKILL_DIR/scripts/publish_data.py" record --workspace "$WORKSPACE" --target "$PROJECT" --window 24h --reads 64 --likes 1 --note '用户原话'
+python3 "$SKILL_DIR/scripts/publish_data.py" report --workspace "$WORKSPACE" --out reports/发布数据.md
+```
+
+对标的阅读等数据用`benchmark`子命令记到对标目录。记录后运行sync更新历史索引。真实反馈保存原话、认可范围与现行文件引用，不默认快照；不将单次效果归因于某个改动。修改Skill后运行tests与evaluate.py，区分机械验证和待真实任务验证。
