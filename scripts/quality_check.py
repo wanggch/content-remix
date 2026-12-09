@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Check compiled delivery and image files; semantic/visual review remains separate."""
+
 from __future__ import annotations
 
 import argparse
@@ -13,8 +14,14 @@ from project_paths import IMAGES, POSTS, REFS, SOURCE, resolve, source_root
 from build_prompt import BATCH_PATH, CONTRACT_PATH, DIMENSIONS, load_project, render_batch, render_contract
 import post_state
 
-REQUIRED = [ "创作资料/选题与分镜.md",
-            "发布文案.md", "记录/审核.md", "创作资料/cards.json", str(CONTRACT_PATH), str(BATCH_PATH)]
+REQUIRED = [
+    "创作资料/选题与分镜.md",
+    "发布文案.md",
+    "记录/审核.md",
+    "创作资料/cards.json",
+    str(CONTRACT_PATH),
+    str(BATCH_PATH),
+]
 
 
 def png_dimensions(path: Path) -> tuple[int, int]:
@@ -40,7 +47,10 @@ def hashes_match(root: Path, hashes: object) -> bool:
                 if rel_path.endswith(suffix):
                     candidate = resolve(root, suffix)
                     break
-        if candidate.is_file() and hashlib.sha256(candidate.read_text(encoding="utf-8").encode()).hexdigest() != expected_sha:
+        if (
+            candidate.is_file()
+            and hashlib.sha256(candidate.read_text(encoding="utf-8").encode()).hexdigest() != expected_sha
+        ):
             return False
     return True
 
@@ -53,7 +63,10 @@ def inspect(root: Path, *, check_images: bool = False) -> tuple[list[str], list[
         state = post_state.load(root)
         errors.extend(post_state.gate_errors(root, state))
         if state:
-            info.append(f"状态：{post_state.STAGES[state['stage']]}" + ("（旧流程作品，无两道确认记录）" if state.get("legacy") else ""))
+            info.append(
+                f"状态：{post_state.STAGES[state['stage']]}"
+                + ("（旧流程作品，无两道确认记录）" if state.get("legacy") else "")
+            )
         else:
             info.append(f"未建立 {post_state.STATE_FILE}，无法核对确认关卡")
     except (OSError, ValueError) as exc:
@@ -66,12 +79,12 @@ def inspect(root: Path, *, check_images: bool = False) -> tuple[list[str], list[
             errors.append(f"缺少或为空：{name}")
     try:
         material = source_root(root)
-        if not (material / 'source.md').is_file() or not (material / 'source.md').stat().st_size:
-            errors.append(f'缺少或为空：{SOURCE}/source.md（含共享引用）')
-        if not (root / '创作资料/对标引用.json').exists() and not (root / '创作资料/对标分析.md').is_file():
-            errors.append('缺少：创作资料/对标分析.md')
+        if not (material / "source.md").is_file() or not (material / "source.md").stat().st_size:
+            errors.append(f"缺少或为空：{SOURCE}/source.md（含共享引用）")
+        if not (root / "创作资料/对标引用.json").exists() and not (root / "创作资料/对标分析.md").is_file():
+            errors.append("缺少：创作资料/对标分析.md")
     except (OSError, ValueError) as exc:
-        errors.append(f'对标引用不可用：{exc}')
+        errors.append(f"对标引用不可用：{exc}")
         material = root / SOURCE
     data = None
     try:
@@ -112,7 +125,11 @@ def inspect(root: Path, *, check_images: bool = False) -> tuple[list[str], list[
             if not isinstance(review, dict) or review.get("status") != "review_returned":
                 warnings.append("提示词独立复核未完成，不能视为已通过独立审查")
             elif not hashes_match(root, review.get("input_sha256")):
-                acks = [a for a in review.get("acknowledged", []) if isinstance(a, dict) and hashes_match(root, a.get("input_sha256"))]
+                acks = [
+                    a
+                    for a in review.get("acknowledged", [])
+                    if isinstance(a, dict) and hashes_match(root, a.get("input_sha256"))
+                ]
                 if acks:
                     info.append(f"复核后有已登记的修改，终稿未再次外部复核：{acks[-1].get('reason', '')}")
                 else:
@@ -165,7 +182,9 @@ def inspect_reference(ref: Path) -> tuple[list[str], list[str]]:
     return errors, warnings
 
 
-def inspect_workspace(workspace: Path, *, check_images: bool = False) -> tuple[list[tuple[str, list[str], list[str]]], int, int]:
+def inspect_workspace(
+    workspace: Path, *, check_images: bool = False
+) -> tuple[list[tuple[str, list[str], list[str]]], int, int]:
     results = []
     for ref in sorted(p for p in (workspace / REFS).glob("*") if p.is_dir()):
         errors, warnings = inspect_reference(ref)
@@ -181,7 +200,7 @@ def main() -> int:
     target = ap.add_mutually_exclusive_group(required=True)
     target.add_argument("--project", type=Path, help="检查单篇文章目录")
     target.add_argument("--workspace", type=Path, help="检查工作区内全部对标（refs/）与文章（posts/）")
-    ap.add_argument('--check-images', action='store_true', help='显式检查已有图片；默认仅检查文本与编译')
+    ap.add_argument("--check-images", action="store_true", help="显式检查已有图片；默认仅检查文本与编译")
     args = ap.parse_args()
     if args.workspace:
         workspace = args.workspace.expanduser().resolve()

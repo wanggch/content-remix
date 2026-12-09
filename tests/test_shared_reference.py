@@ -10,18 +10,18 @@ class SharedReferenceTest(unittest.TestCase):
     def test_two_articles_share_one_source(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            shared = root / 'refs/主题'
+            shared = root / "refs/主题"
             shared.mkdir(parents=True)
-            (shared / '对标分析.md').write_text('原文拆解')
-            for name in ['a', 'b']:
-                article = root / 'posts' / name
+            (shared / "对标分析.md").write_text("原文拆解")
+            for name in ["a", "b"]:
+                article = root / "posts" / name
                 complete_project(article, sample_data())
-                if not (shared / 'raw').exists():
-                    shutil.copytree(article / 'raw', shared / 'raw')
-                shutil.rmtree(article / 'raw')
-                (article / '创作资料/对标分析.md').unlink()
-                ref = article / '创作资料/对标引用.json'
-                ref.write_text(json.dumps({'schema_version':1, 'reference_path':'../../refs/主题'}))
-                self.assertEqual(load_script('quality_check').inspect(article)[0], [])
-            (shared / '对标分析.md').unlink()
-            self.assertTrue(any('对标引用不可用' in x for x in load_script('quality_check').inspect(article)[0]))
+                if not (shared / "raw").exists():
+                    shutil.copytree(article / "raw", shared / "raw")
+                shutil.rmtree(article / "raw")
+                (article / "创作资料/对标分析.md").unlink()
+                ref = article / "创作资料/对标引用.json"
+                ref.write_text(json.dumps({"schema_version": 1, "reference_path": "../../refs/主题"}))
+                self.assertEqual(load_script("quality_check").inspect(article)[0], [])
+            (shared / "对标分析.md").unlink()
+            self.assertTrue(any("对标引用不可用" in x for x in load_script("quality_check").inspect(article)[0]))

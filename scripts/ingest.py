@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Best-effort WeChat article ingestion with stdlib only; no anti-bot bypass."""
+
 from __future__ import annotations
 
 import argparse
@@ -16,10 +17,25 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
-UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-      "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Safari/537.36")
+UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Safari/537.36"
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
-BREAK = {"p", "div", "section", "article", "li", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6", "figure", "figcaption", "tr"}
+BREAK = {
+    "p",
+    "div",
+    "section",
+    "article",
+    "li",
+    "blockquote",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "figure",
+    "figcaption",
+    "tr",
+}
 HEADINGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
 
 
@@ -123,7 +139,7 @@ class ArticleParser(HTMLParser):
         # 容忍未正确闭合的内联标签，回退到最近一个同名标签之前。
         if tag in self.stack:
             reverse_index = self.stack[::-1].index(tag)
-            self.stack = self.stack[:len(self.stack) - reverse_index - 1]
+            self.stack = self.stack[: len(self.stack) - reverse_index - 1]
 
     def handle_data(self, data: str) -> None:
         clean = re.sub(r"[\u00a0\t\r ]+", " ", data)
@@ -173,7 +189,13 @@ def image_is_allowed(url: str) -> bool:
     # 仅检查初始图片 URL 的微信相关域名；此处不校验下载时的重定向目标。
     p = urllib.parse.urlsplit(url)
     host = (p.hostname or "").lower()
-    return p.scheme == "https" and (host == "mp.weixin.qq.com" or host == "qpic.cn" or host.endswith(".qpic.cn") or host == "qq.com" or host.endswith(".qq.com"))
+    return p.scheme == "https" and (
+        host == "mp.weixin.qq.com"
+        or host == "qpic.cn"
+        or host.endswith(".qpic.cn")
+        or host == "qq.com"
+        or host.endswith(".qq.com")
+    )
 
 
 def image_suffix(data: bytes, content_type: str) -> str | None:
@@ -195,8 +217,8 @@ def image_suffix(data: bytes, content_type: str) -> str | None:
 def render_text(tokens: list[tuple[str, str]], images: dict[str, dict[str, Any]]) -> str:
     lines: list[str] = []
     current = ""
-    prefix = ""      # 小标题或列表项标记，只加在元素内第一行文字前
-    quote = 0        # 引用嵌套深度
+    prefix = ""  # 小标题或列表项标记，只加在元素内第一行文字前
+    quote = 0  # 引用嵌套深度
     code: list[str] | None = None
 
     def flush() -> None:
@@ -278,6 +300,7 @@ def main() -> int:
 
     root = Path(args.out).expanduser().resolve()
     from project_paths import SOURCE, resolve
+
     source_dir = resolve(root, SOURCE)
     (source_dir / "images").mkdir(parents=True, exist_ok=True)
     (source_dir / "screenshots").mkdir(parents=True, exist_ok=True)
@@ -312,7 +335,7 @@ def main() -> int:
             # 纯文字过少可能是验证页；但贴图文章可能本就只有图片，不直接判失败。
             text_size = sum(len(v) for t, v in tokens if t == "text")
             # 按首次出现顺序去重；正文中重复出现的图片仍会保留在相应位置。
-            img_urls = list(dict.fromkeys(v for t, v in tokens if t == "image"))[:args.max_images]
+            img_urls = list(dict.fromkeys(v for t, v in tokens if t == "image"))[: args.max_images]
             if text_size < 60 and not img_urls:
                 warnings.append("抓取内容不足，请导入浏览器保存的 HTML 或完整截图。")
             for i, url in enumerate(img_urls, 1):
@@ -379,9 +402,14 @@ def main() -> int:
         pieces.extend(["\n## 采集提示\n", "\n".join("- " + w for w in warnings)])
     (source_dir / "source.md").write_text("\n\n".join(pieces) + "\n", encoding="utf-8")
     manifest = {
-        "status": status, "mode": mode, "source_url": args.url,
-        "title": title, "author": author, "text_characters": text_length,
-        "images": list(images.values()), "screenshots": screenshot_paths,
+        "status": status,
+        "mode": mode,
+        "source_url": args.url,
+        "title": title,
+        "author": author,
+        "text_characters": text_length,
+        "images": list(images.values()),
+        "screenshots": screenshot_paths,
         "warnings": warnings,
     }
     (source_dir / "source.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

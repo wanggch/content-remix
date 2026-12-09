@@ -1,4 +1,5 @@
 """Offline regression tests: python3 -m unittest discover -s tests -v."""
+
 from __future__ import annotations
 
 import copy
@@ -37,12 +38,16 @@ def sample_data(structure: str = "parallel") -> dict:
 
 
 def write_data(project: Path, data: dict) -> None:
-    (project / '创作资料').mkdir(parents=True, exist_ok=True)
-    (project / "创作资料/cards.json").write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    (project / "创作资料").mkdir(parents=True, exist_ok=True)
+    (project / "创作资料/cards.json").write_text(
+        json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
 
 
 def cli(name: str, *args: object, **kwargs) -> subprocess.CompletedProcess:
-    return subprocess.run([sys.executable, str(SCRIPTS / f"{name}.py"), *map(str, args)], capture_output=True, text=True, **kwargs)
+    return subprocess.run(
+        [sys.executable, str(SCRIPTS / f"{name}.py"), *map(str, args)], capture_output=True, text=True, **kwargs
+    )
 
 
 def complete_project(project: Path, data: dict) -> None:
@@ -60,40 +65,55 @@ def complete_project(project: Path, data: dict) -> None:
 def write_png(path: Path, width: int = 3, height: int = 4) -> None:
     def chunk(kind: bytes, data: bytes) -> bytes:
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
     header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
     pixels = (b"\x00" + b"\x78\x8c\x96" * width) * height
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
-                     + chunk(b"IDAT", zlib.compress(pixels)) + chunk(b"IEND", b""))
+    path.write_bytes(
+        b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(pixels)) + chunk(b"IEND", b"")
+    )
 
 
 class SkillTest(unittest.TestCase):
     def test_parser_title_and_image_order(self):
         mod = load_script("ingest")
         parser = mod.ArticleParser()
-        parser.feed('''<html><head><title>备选标题</title><meta property="og:title" content="标题A"></head>
+        parser.feed("""<html><head><title>备选标题</title><meta property="og:title" content="标题A"></head>
         <body><h1 id="activity-name">标题A</h1><div id="js_content">
         <p>第一段。欢迎来到周末。</p><img data-src="https://mmbiz.qpic.cn/one" />
-        <section><p>第二段。</p></section></div></body></html>''')
+        <section><p>第二段。</p></section></div></body></html>""")
         self.assertEqual(parser.title, "标题A")
         self.assertEqual(parser.heading_title, "标题A")
-        result = mod.render_text(parser.tokens, {"https://mmbiz.qpic.cn/one": {"index": 1, "local_path": "images/01.png"}})
+        result = mod.render_text(
+            parser.tokens, {"https://mmbiz.qpic.cn/one": {"index": 1, "local_path": "images/01.png"}}
+        )
         self.assertLess(result.index("第一段"), result.index("images/01.png"))
         self.assertLess(result.index("images/01.png"), result.index("第二段"))
 
     def test_parser_keeps_longform_structure(self):
         mod = load_script("ingest")
         parser = mod.ArticleParser()
-        parser.feed('''<div id="js_content"><p>导语。</p>
+        parser.feed("""<div id="js_content"><p>导语。</p>
         <h2><span>第一部分</span></h2><p>正文。</p><h3>小节</h3>
         <ul><li><span>甲</span><br><br></li><li><span>乙</span></li></ul>
         <ol><li><strong>步骤一</strong><span>：说明</span></li><li>步骤二</li></ol>
         <blockquote><p>一句引用。</p></blockquote>
         <pre><code><span>第一行</span><br><span>  缩进行</span></code></pre>
-        <img data-src="https://mmbiz.qpic.cn/one"><p>结尾。</p></div>''')
-        result = mod.render_text(parser.tokens, {"https://mmbiz.qpic.cn/one": {"index": 1, "local_path": "images/01.png"}})
-        for expected in ["#### 第一部分", "##### 小节", "- 甲", "- 乙", "1. 步骤一：说明", "2. 步骤二",
-                         "> 一句引用。", "```\n第一行\n  缩进行\n```", "![原文配图 01](images/01.png)"]:
+        <img data-src="https://mmbiz.qpic.cn/one"><p>结尾。</p></div>""")
+        result = mod.render_text(
+            parser.tokens, {"https://mmbiz.qpic.cn/one": {"index": 1, "local_path": "images/01.png"}}
+        )
+        for expected in [
+            "#### 第一部分",
+            "##### 小节",
+            "- 甲",
+            "- 乙",
+            "1. 步骤一：说明",
+            "2. 步骤二",
+            "> 一句引用。",
+            "```\n第一行\n  缩进行\n```",
+            "![原文配图 01](images/01.png)",
+        ]:
             self.assertIn(expected, result)
         self.assertLess(result.index("导语"), result.index("#### 第一部分"))
         self.assertLess(result.index("images/01.png"), result.index("结尾"))
@@ -104,14 +124,19 @@ class SkillTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             source = root / "article.html"
-            source.write_text('<meta property="og:title" content="原创素材"><div id="js_content">'
-                              '<p>原文第一段，有清晰的情绪冲突和很多细节。</p>'
-                              '<img data-src="https://mmbiz.qpic.cn/one">'
-                              '<p>原文第二段，说明最终转折与情绪。</p></div>', encoding="utf-8")
+            source.write_text(
+                '<meta property="og:title" content="原创素材"><div id="js_content">'
+                "<p>原文第一段，有清晰的情绪冲突和很多细节。</p>"
+                '<img data-src="https://mmbiz.qpic.cn/one">'
+                "<p>原文第二段，说明最终转折与情绪。</p></div>",
+                encoding="utf-8",
+            )
             image = root / "source.png"
             write_png(image)
-            with patch.object(mod, "get_url_content", return_value=(image.read_bytes(), "image/png")), \
-                 patch.object(sys, "argv", ["ingest.py", "--html", str(source), "--out", str(root / "case")]):
+            with (
+                patch.object(mod, "get_url_content", return_value=(image.read_bytes(), "image/png")),
+                patch.object(sys, "argv", ["ingest.py", "--html", str(source), "--out", str(root / "case")]),
+            ):
                 self.assertEqual(mod.main(), 0)
             doc = (root / "case/raw/source.md").read_text(encoding="utf-8")
             self.assertTrue(doc.index("第一段") < doc.index("images/01.png") < doc.index("第二段"))
@@ -142,7 +167,7 @@ class SkillTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             batch = root / "创作提示词.md"
             content = batch.read_text(encoding="utf-8")
-            self.assertEqual([path.name for path in batch.parent.glob('*.md')], ["创作提示词.md"])
+            self.assertEqual([path.name for path in batch.parent.glob("*.md")], ["创作提示词.md"])
             for card in data["cards"]:
                 self.assertIn(card["caption"], content)
                 self.assertIn(card["scene"], content)
@@ -227,7 +252,9 @@ class SkillTest(unittest.TestCase):
             self.assertEqual(cli("build_prompt", "--project", root).returncode, 0)
             self.assertEqual(mod.inspect(root)[0], [])
             batch = root / "创作提示词.md"
-            batch.write_text(batch.read_text(encoding="utf-8").replace(data["cards"][0]["caption"], "漏掉解释"), encoding="utf-8")
+            batch.write_text(
+                batch.read_text(encoding="utf-8").replace(data["cards"][0]["caption"], "漏掉解释"), encoding="utf-8"
+            )
             self.assertTrue(any("创作提示词.md 与" in error for error in mod.inspect(root)[0]))
 
     def test_invalid_data_does_not_overwrite_existing_delivery(self):
@@ -250,7 +277,9 @@ class SkillTest(unittest.TestCase):
             data["cards"].append({**data["cards"][1], "index": 3})
             data["aspect_ratio"] = "16:9"
             complete_project(root, data)
-            self.assertTrue(any("最终带字图未全部生成" in warning for warning in mod.inspect(root, check_images=True)[1]))
+            self.assertTrue(
+                any("最终带字图未全部生成" in warning for warning in mod.inspect(root, check_images=True)[1])
+            )
             for index in range(1, 4):
                 write_png(root / "图片" / f"{index:02d}.png", 16, 9)
             result = cli("quality_check", "--project", root)
@@ -263,15 +292,21 @@ class SkillTest(unittest.TestCase):
         mod = load_script("project_memory")
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
+
             def record(kind, value, scope="workspace"):
-                mod.record_preference(root, kind=kind, key="tone", value=value, evidence="测试用户原话或观察", scope=scope)
+                mod.record_preference(
+                    root, kind=kind, key="tone", value=value, evidence="测试用户原话或观察", scope=scope
+                )
+
             record("inferred", "推测喜欢短句")
             record("explicit", "保留解释")
             record("inferred", "推测只要标语")
             record("explicit", "保留完整生活解释")
             record("explicit", "账号内更简洁", "account:示例")
             records = mod.context(root)["preferences"]
-            self.assertEqual(next(item["value"] for item in records if item["scope"] == "workspace"), "保留完整生活解释")
+            self.assertEqual(
+                next(item["value"] for item in records if item["scope"] == "workspace"), "保留完整生活解释"
+            )
             self.assertEqual(len(records), 2)
             self.assertTrue(all(item["evidence"] for item in records))
             with self.assertRaises(ValueError):
@@ -288,7 +323,9 @@ class SkillTest(unittest.TestCase):
             second["scene_tags"] = ["饭盒分装"]
             write_data(a, first)
             write_data(b, second)
-            mod.record_preference(root, kind="explicit", key="tone", value="完整解释", evidence="测试原话", scope="workspace")
+            mod.record_preference(
+                root, kind="explicit", key="tone", value="完整解释", evidence="测试原话", scope="workspace"
+            )
             preference_path = root / ".content-remix/preferences.json"
             original = preference_path.read_bytes()
             self.assertEqual(len(mod.sync(root)["topics"]), 2)
@@ -326,7 +363,9 @@ class SkillTest(unittest.TestCase):
     def test_installed_skill_runs_outside_source_without_personal_memory(self):
         with tempfile.TemporaryDirectory(prefix="content remix ") as tmp:
             workspace = Path(tmp)
-            result = subprocess.run(["bash", str(ROOT / "install.sh"), "codex"], cwd=workspace, capture_output=True, text=True)
+            result = subprocess.run(
+                ["bash", str(ROOT / "install.sh"), "codex"], cwd=workspace, capture_output=True, text=True
+            )
             self.assertEqual(result.returncode, 0, result.stderr)
             installed = workspace / ".agents/skills/content-remix"
             self.assertTrue((installed / "evals/cases.json").is_file())
@@ -334,9 +373,14 @@ class SkillTest(unittest.TestCase):
             data_project = workspace / "posts/example"
             write_data(data_project, sample_data())
             for script, args in [("build_prompt", ["--project", str(data_project)]), ("evaluate", [])]:
-                result = subprocess.run([sys.executable, str(installed / "scripts" / f"{script}.py"), *args], cwd=workspace, capture_output=True, text=True)
+                result = subprocess.run(
+                    [sys.executable, str(installed / "scripts" / f"{script}.py"), *args],
+                    cwd=workspace,
+                    capture_output=True,
+                    text=True,
+                )
                 self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
-            self.assertTrue((data_project / '创作提示词.md').is_file())
+            self.assertTrue((data_project / "创作提示词.md").is_file())
 
 
 if __name__ == "__main__":

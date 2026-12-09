@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Workspace-local preferences and searchable topic history; no model/API calls."""
+
 from __future__ import annotations
 
 import argparse
@@ -45,8 +46,8 @@ def preferences(workspace: Path) -> list[dict]:
     for entry in entries:
         if not isinstance(entry, dict) or entry.get("kind") not in {"explicit", "inferred"}:
             raise ValueError("偏好记录 kind 必须为 explicit 或 inferred")
-        if entry.get('status', 'active') not in {'active', 'superseded'}:
-            raise ValueError('偏好记录status必须为active或superseded')
+        if entry.get("status", "active") not in {"active", "superseded"}:
+            raise ValueError("偏好记录status必须为active或superseded")
         for key in ("key", "value", "evidence", "scope"):
             if not isinstance(entry.get(key), str) or not entry[key].strip():
                 raise ValueError(f"偏好记录缺少 {key}")
@@ -56,7 +57,7 @@ def preferences(workspace: Path) -> list[dict]:
 def effective_preferences(entries: list[dict]) -> list[dict]:
     selected: dict[tuple[str, str], dict] = {}
     for entry in entries:
-        if entry.get('status') == 'superseded':
+        if entry.get("status") == "superseded":
             continue
         key = (entry["scope"], entry["key"])
         previous = selected.get(key)
@@ -68,12 +69,14 @@ def effective_preferences(entries: list[dict]) -> list[dict]:
 def sync(workspace: Path) -> dict:
     topics = []
     from project_paths import POSTS, resolve
+
     for project in sorted((workspace / POSTS).glob("*")):
-        if not project.is_dir() or not resolve(project, '创作资料/cards.json').is_file():
+        if not project.is_dir() or not resolve(project, "创作资料/cards.json").is_file():
             continue
         data = load_project(project)
         bubble_cards = [
-            card["index"] for card in data["cards"]
+            card["index"]
+            for card in data["cards"]
             if "bubble_text" in card or any(r.get("kind") == "bubble" for r in card.get("text_regions", []))
         ]
         ref_label = None
@@ -86,10 +89,14 @@ def sync(workspace: Path) -> dict:
             except (OSError, ValueError, KeyError):
                 ref_label = None
         topic_item = {
-            "project": str(project.relative_to(workspace)), "title": data["title"],
-            "theme": data["theme"], "content_structure": data["content_structure"],
-            "card_count": len(data["cards"]), "bubble_cards": bubble_cards,
-            "scene_tags": data.get("scene_tags", []), "action_tags": data.get("action_tags", []),
+            "project": str(project.relative_to(workspace)),
+            "title": data["title"],
+            "theme": data["theme"],
+            "content_structure": data["content_structure"],
+            "card_count": len(data["cards"]),
+            "bubble_cards": bubble_cards,
+            "scene_tags": data.get("scene_tags", []),
+            "action_tags": data.get("action_tags", []),
             "scenes": [card["scene"] for card in data["cards"]],
             "roles": [card["role"] for card in data["cards"]],
             "status": "策划已建档；本索引不汇总用户认可，请查看项目记录及案例",
@@ -118,13 +125,18 @@ def sync(workspace: Path) -> dict:
 def title_links(workspace: Path) -> dict[Path, dict[str, list[Path]]]:
     """按 对标引用.json 的 title_id 收集：{对标目录: {标题ID: [文章目录]}}。"""
     from project_paths import POSTS
+
     links: dict[Path, dict[str, list[Path]]] = {}
     for project in sorted(p for p in (workspace / POSTS).glob("*") if p.is_dir()):
         ref_file = project / "创作资料/对标引用.json"
         if not ref_file.is_file():
             continue
         ref = json.loads(ref_file.read_text(encoding="utf-8"))
-        if isinstance(ref, dict) and isinstance(ref.get("title_id"), str) and isinstance(ref.get("reference_path"), str):
+        if (
+            isinstance(ref, dict)
+            and isinstance(ref.get("title_id"), str)
+            and isinstance(ref.get("reference_path"), str)
+        ):
             target = (project / ref["reference_path"]).resolve()
             links.setdefault(target, {}).setdefault(ref["title_id"].strip(), []).append(project)
     return links
@@ -133,6 +145,7 @@ def title_links(workspace: Path) -> dict[Path, dict[str, list[Path]]]:
 def sync_title_libraries(workspace: Path) -> list[Path]:
     """只改写标题库表格的“状态”“已关联文章目录”两列；其他内容不动。"""
     from project_paths import REFS
+
     workspace = workspace.resolve()
     links = title_links(workspace)
     changed = []
@@ -180,7 +193,7 @@ def record_preference(workspace: Path, *, kind: str, key: str, value: str, evide
 
 def grams(text: str) -> set[str]:
     compact = "".join(re.findall(r"[\w]+", text.casefold()))
-    return {compact[i:i + 2] for i in range(len(compact) - 1)} or set(compact)
+    return {compact[i : i + 2] for i in range(len(compact) - 1)} or set(compact)
 
 
 def context(workspace: Path, query: str = "", exclude_project: str = "") -> dict:
@@ -195,21 +208,29 @@ def context(workspace: Path, query: str = "", exclude_project: str = "") -> dict
             raise ValueError("topic-history.json 项目记录非法；请运行 sync 重建")
         if topic["project"] == exclude_project:
             continue
-        text = json.dumps({key: topic.get(key) for key in ("title", "theme", "scene_tags", "action_tags", "roles", "scenes")}, ensure_ascii=False)
+        text = json.dumps(
+            {key: topic.get(key) for key in ("title", "theme", "scene_tags", "action_tags", "roles", "scenes")},
+            ensure_ascii=False,
+        )
         overlap = len(query_grams & grams(text))
         topics.append({**topic, "text_overlap": overlap})
     topics.sort(key=lambda item: (-item["text_overlap"], item["project"]))
-    profile_path = workspace / MEMORY_DIR / 'account-profile.md'
-    profile = {'status': 'missing', 'path': str(profile_path.relative_to(workspace))}
+    profile_path = workspace / MEMORY_DIR / "account-profile.md"
+    profile = {"status": "missing", "path": str(profile_path.relative_to(workspace))}
     if profile_path.is_file():
-        content = profile_path.read_text(encoding='utf-8')
-        profile.update(status='available' if content.strip() else 'empty', content=content)
-    performance = sorted((t for t in history["topics"] if t.get("publish", {}).get("latest")),
-                         key=lambda t: t["project"], reverse=True)[:5]
-    return {"account_profile": profile, "preferences": effective_preferences(entries), "topics": topics[:10],
-            "recent_performance": [{"project": t["project"], "title": t["title"], **t["publish"]} for t in performance],
-            "note": "text_overlap 仅为字面重合数量，供人工检查重复主题、场景与动作；不代表语义相似度或传播效果。"
-                    "recent_performance 为用户报告的最近数据，样本少、时点不一，只作参考，不归因。当前用户指令优先于历史偏好。"}
+        content = profile_path.read_text(encoding="utf-8")
+        profile.update(status="available" if content.strip() else "empty", content=content)
+    performance = sorted(
+        (t for t in history["topics"] if t.get("publish", {}).get("latest")), key=lambda t: t["project"], reverse=True
+    )[:5]
+    return {
+        "account_profile": profile,
+        "preferences": effective_preferences(entries),
+        "topics": topics[:10],
+        "recent_performance": [{"project": t["project"], "title": t["title"], **t["publish"]} for t in performance],
+        "note": "text_overlap 仅为字面重合数量，供人工检查重复主题、场景与动作；不代表语义相似度或传播效果。"
+        "recent_performance 为用户报告的最近数据，样本少、时点不一，只作参考，不归因。当前用户指令优先于历史偏好。",
+    }
 
 
 def main() -> int:
@@ -235,7 +256,9 @@ def main() -> int:
         elif args.command == "context":
             print(json.dumps(context(workspace, args.query, args.exclude_project), ensure_ascii=False, indent=2))
         else:
-            record_preference(workspace, kind=args.kind, key=args.key, value=args.value, evidence=args.evidence, scope=args.scope)
+            record_preference(
+                workspace, kind=args.kind, key=args.key, value=args.value, evidence=args.evidence, scope=args.scope
+            )
             print("偏好已记录；明确要求优先于推测，同类记录以最新明确要求为准。")
         return 0
     except (OSError, ValueError) as exc:

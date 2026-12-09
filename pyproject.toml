@@ -1,0 +1,22 @@
+# 仅存放开发工具配置。Skill 运行只依赖 Python 3 标准库，不需要安装本项目。
+# 检查与格式化（无需安装，uvx 会临时拉取 ruff）：
+#   uvx ruff check scripts tests
+#   uvx ruff format scripts tests
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+src = ["scripts", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP"]
+# 行长交给 ruff format；无法折行的中文长字符串不强制拆分。
+ignore = ["E501"]
+
+[tool.ruff.lint.isort]
+# 脚本之间以同目录模块互相导入（python3 scripts/xxx.py 运行），视为本项目模块。
+known-first-party = [
+    "apply_style", "build_prompt", "evaluate", "fileio", "ingest", "post_state",
+    "project_memory", "project_paths", "publish_data", "quality_check", "review_agy",
+    "test_skill", "helpers",
+]
