@@ -76,3 +76,28 @@ class DeliveryModesTest(unittest.TestCase):
         self.assertNotIn('并列话术卡', text)
         self.assertNotIn('整组结果检查', text)
         self.assertIn('不要求回传', text)
+
+    def test_region_length_warnings_and_memory_layout_fingerprint(self):
+        qc = load_script('quality_check')
+        pm = load_script('project_memory')
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            project = root / 'posts/p1'
+            data = sample_data()
+            card = data['cards'][0]
+            card.pop('bubble_text', None)
+            card.pop('body_text', None)
+            card['text_regions'] = [
+                dict(kind='heading', position='顶部', text='这是一个超过十八个字非常长的顶部观点标题测试'),
+                dict(kind='body', position='中部', text='第一行解释\n第二行解释\n第三行解释\n第四行解释'),
+                dict(kind='bubble', position='头顶', text='第一行\n第二行\n第三行气泡超行'),
+            ]
+            card['caption'] = '\n'.join(r['text'] for r in card['text_regions'])
+            complete_project(project, data)
+            errors, warnings, _ = qc.inspect(project)
+            self.assertEqual(errors, [])
+            self.assertTrue(any('顶部观点超过 18 字' in w for w in warnings))
+            self.assertTrue(any('气泡超过 2 行' in w for w in warnings))
+            history = pm.sync(root)
+            self.assertEqual(history['topics'][0]['card_count'], len(data['cards']))
+            self.assertIn(1, history['topics'][0]['bubble_cards'])

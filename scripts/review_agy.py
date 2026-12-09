@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 from datetime import datetime, timezone
 
-MODEL = 'gemini-3.8-flash-high'
+MODEL = 'gemini-4-hydrogen-high'
 
 
 def build_input(workspace, target, stage):
@@ -27,7 +27,7 @@ def build_input(workspace, target, stage):
         hashes[label] = hashlib.sha256(text.encode()).hexdigest()
         material.append({'file': label, 'content': text})
     criteria = ('逐个审查10个标题，指出硬套公式、口语别扭、主题重叠、抽象和不兑现的承诺。'
-                '保留对标的清单和对照机制，不机械要求所有题同一主题。已确认T04只能建议，不能换题。'
+                '按本次原文实际标题公式检查，不预设清单或对照机制。确认状态只依据本次材料，不预设任何T04已确认；图数也不能由原文或历史项目强制推断。'
                 if stage == 'titles' else
                 '逐卡审查图片中的标题、解释、气泡，以及人物、动作、道具的对应关系。'
                 '检查人称和说话者、生活逻辑、观点例证、重复、绝对化和排版指令冲突。'

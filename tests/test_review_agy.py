@@ -26,7 +26,7 @@ class ReviewAgyTest(unittest.TestCase):
             with patch.object(mod.subprocess, 'Popen', return_value=process) as mock:
                 result = mod.run_review(root, target, 'titles')
             command = mock.call_args.args[0]
-            self.assertIn('gemini-3.8-flash-high', command)
+            self.assertIn('gemini-4-hydrogen-high', command)
             self.assertNotIn('--disable-slash-commands', command)
             self.assertNotIn('--dangerously-skip-permissions', command)
             self.assertEqual(result['status'], 'review_returned')
@@ -43,3 +43,27 @@ class ReviewAgyTest(unittest.TestCase):
                 result = mod.run_review(root, target, 'titles')
             self.assertEqual(result['status'], 'failed')
             self.assertIn('未完成', (target / '记录/标题独立复核.md').read_text())
+
+    def test_quality_check_warns_on_stale_or_failed_prompt_review(self):
+        from test_skill import complete_project, sample_data
+        qc = load_script('quality_check')
+        rev = load_script('review_agy')
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            profile = root / '.content-remix/account-profile.md'
+            profile.parent.mkdir()
+            profile.write_text('宝妈读者')
+            project = root / 'posts/demo'
+            complete_project(project, sample_data())
+            (project / '创作资料/大纲.md').write_text('已确认大纲')
+            process = MagicMock(returncode=0)
+            process.communicate.return_value = ('无阻断问题', '')
+            with patch.object(rev.subprocess, 'Popen', return_value=process):
+                rev.run_review(root, project, 'prompt')
+            errors, warnings, _ = qc.inspect(project)
+            self.assertEqual(errors, [])
+            self.assertFalse(any('独立复核' in w for w in warnings))
+            # 修改大纲后未重新复核，应产生哈希过期告警
+            (project / '创作资料/大纲.md').write_text('修改后的大纲')
+            _, warnings_stale, _ = qc.inspect(project)
+            self.assertTrue(any('早于最新修改' in w for w in warnings_stale))

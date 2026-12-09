@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import struct
 import sys
@@ -61,8 +62,42 @@ def inspect(root: Path, *, check_images: bool = False) -> tuple[list[str], list[
             count = len(card["caption"])
             if not lengths["min_chars"] <= count <= lengths["max_chars"]:
                 warnings.append(f"第 {card['index']} 张文案 {count} 字符，偏离约定篇幅，请核查阅读量")
+            for region in card.get("text_regions", []):
+                if region.get("kind") == "heading" and (len(region["text"]) > 18 or "\n" in region["text"]):
+                    warnings.append(f"第 {card['index']} 张顶部观点超过 18 字或含换行，手机端可能折行挤压")
+                elif region.get("kind") == "bubble":
+                    lines = region["text"].splitlines()
+                    if len(lines) > 2 or any(len(line) > 14 for line in lines):
+                        warnings.append(f"第 {card['index']} 张气泡超过 2 行或单行超过 14 字，可能遮挡人物")
         if any(data["format_contract"][key]["source"] == "unknown" for key in DIMENSIONS):
             warnings.append("创作约束中有未知素材，不能宣称已完成对应对标拆解")
+    review_record = resolve(root, "记录/提示词独立复核.json")
+    if review_record.is_file():
+        try:
+            review = json.loads(review_record.read_text(encoding="utf-8"))
+            if not isinstance(review, dict) or review.get("status") != "review_returned":
+                warnings.append("提示词独立复核未完成，不能视为已通过独立审查")
+            else:
+                hashes = review.get("input_sha256")
+                workspace = root.parents[1] if len(root.parents) >= 2 and root.parent.name == "posts" else root.parent
+                stale = False
+                if isinstance(hashes, dict):
+                    for rel_path, expected_sha in hashes.items():
+                        candidate = workspace / rel_path
+                        if not candidate.is_file():
+                            for suffix in ("创作资料/大纲.md", "创作资料/cards.json", "创作提示词.md"):
+                                if rel_path.endswith(suffix):
+                                    candidate = resolve(root, suffix)
+                                    break
+                        if candidate.is_file():
+                            actual_sha = hashlib.sha256(candidate.read_text(encoding="utf-8").encode()).hexdigest()
+                            if actual_sha != expected_sha:
+                                stale = True
+                                break
+                if stale:
+                    warnings.append("提示词独立复核报告早于最新修改（输入哈希已变更），不得宣称终稿已经独立复核")
+        except (OSError, ValueError):
+            warnings.append("记录/提示词独立复核.json 格式无效")
     if data and check_images:
         cards = data["cards"]
         ratio_w, ratio_h = map(int, data["aspect_ratio"].split(":"))

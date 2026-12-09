@@ -70,14 +70,31 @@ def sync(workspace: Path) -> dict:
         if not project.is_dir() or not resolve(project, '创作资料/cards.json').is_file():
             continue
         data = load_project(project)
-        topics.append({
+        bubble_cards = [
+            card["index"] for card in data["cards"]
+            if "bubble_text" in card or any(r.get("kind") == "bubble" for r in card.get("text_regions", []))
+        ]
+        ref_label = None
+        ref_file = resolve(project, "创作资料/对标引用.json")
+        if ref_file.is_file():
+            try:
+                ref_data = json.loads(ref_file.read_text(encoding="utf-8"))
+                ref_target = (project / ref_data["reference_path"]).resolve()
+                ref_label = str(ref_target.relative_to(workspace.resolve()))
+            except (OSError, ValueError, KeyError):
+                ref_label = None
+        topic_item = {
             "project": str(project.relative_to(workspace)), "title": data["title"],
             "theme": data["theme"], "content_structure": data["content_structure"],
+            "card_count": len(data["cards"]), "bubble_cards": bubble_cards,
             "scene_tags": data.get("scene_tags", []), "action_tags": data.get("action_tags", []),
             "scenes": [card["scene"] for card in data["cards"]],
             "roles": [card["role"] for card in data["cards"]],
             "status": "策划已建档；本索引未汇总认可与发布数据，请查看项目记录及案例",
-        })
+        }
+        if ref_label:
+            topic_item["reference"] = ref_label
+        topics.append(topic_item)
     # 仅在全部项目可解析后更新索引，避免错误时覆盖有效历史。
     entries = preferences(workspace)
     history = {"schema_version": 1, "topics": topics}

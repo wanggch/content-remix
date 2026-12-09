@@ -1,6 +1,6 @@
 # agy独立复核
 
-默认两次：10个标题保存后、交用户选择前；完整图片提示词编译并内部检查后、交付前。固定请求模型gemini-3.8-flash-high，effort high。只审查，不接管创作或生图。
+默认两次：10个标题保存后、交用户选择前；完整图片提示词编译并内部检查后、交付前。固定请求模型gemini-4-hydrogen-high，effort high。只审查，不接管创作或生图。
 
 ```bash
 python3 "$SKILL_DIR/scripts/review_agy.py" --workspace "$WORKSPACE" --target "$REFERENCE" --stage titles
