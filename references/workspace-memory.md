@@ -8,7 +8,7 @@
 - `preferences.json`：版本1，entries数组；每项含kind、key、value、evidence、scope。可选status为active或superseded，省略时视为active。过时记录保留原证据、标superseded并说明替代原因，不参与有效偏好输出。
 - `topic-history.json`：从当前 `posts/*/创作资料/cards.json` 重建的选题索引，含主题、结构、具体场景、动作与项目路径。
 - 文章有`创作资料/状态.json`时，索引附带当前阶段（stage）；sync同时按各篇对标引用.json的title_id改写标题方案.md的“状态”“已关联文章目录”两列，未关联的行保留人工填写。
-- 文章有`记录/发布数据.json`时，索引附带最近一次数据（publish字段），context另返回recent_performance。数据由用户报告，只并列参考，不归因。
+- 文章有`记录/发布数据.json`时，索引附带最近一次数据（publish字段），context另返回recent_performance。数据由用户报告，样本少、时点不一，可作为选题和挑标题的参考，只并列参考，不归因。
 - 索引只说明策划曾存在，不等于用户认可、成功发布或运营效果好。删除项目后重新sync会清除对应索引，不复活失败作品。
 
 ## 创作前读取
@@ -33,7 +33,19 @@ python3 "$SKILL_DIR/scripts/project_memory.py" preference --workspace "$WORKSPAC
 
 推测使用 `--kind inferred`，例如从数次修改观察到的倾向，说明观察样本；一次选题不能证明长期题材偏好。出现相反的明确要求时以明确要求为准。记录文件不得保存密钥、登录凭证或不必要的个人信息。
 
+## 暂用画风
+
+读取 `.content-remix/styles/current.json` 与相关案例，必要时实际查看认可样图。用户认可、发布数据与代理自评分开记录。画风可跨篇复用；人物、主题、台词与排版按每篇需要决定，不写入风格配置。
+
+```bash
+python3 "$SKILL_DIR/scripts/apply_style.py" --project "$PROJECT" --profile "$WORKSPACE/.content-remix/styles/current.json"
+```
+
+默认只复制 `style_guide`；加 `--include-layout` 才同时覆盖排版。复制后由文章的 `cards.json` 独立维护，以后修改 `current.json` 不影响已有作品。暂用不等于永久偏好，认可只适用于用户明确的范围。
+
 ## 定位核对
+
+区分读者、叙述对象、正文代词与分享对象：宝妈账号不等于每篇写育儿，原文对丈夫说“你”也不代表读者是男性。项目人称遵守本次明确要求，单篇修改不默认升级为永久定位。
 
 选题前与交付前都在既有选题与分镜文件简记：读者、代入目的、对标任务、额外叙事、标题/代词/场景/情绪一致性、形式与交付边界。未知账号名称、年龄、商业目标或题材比例不自行补齐，不为完善档案反复询问无关问题。仅用户明确的变化可以更新已确认项。
 

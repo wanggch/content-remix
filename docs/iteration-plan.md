@@ -133,7 +133,9 @@
 
 ### P3：规则重构与质量评估（持续进行）
 
-> 状态（2026-12-08）：完成工程整理。`README.md` 去掉与 `SKILL.md` 重复的规则，只留安装、结构、命令；`docs/conventions.md` 补齐代码、文档、测试与提交规范；脚本统一路径常量（`project_paths.py`）、JSON 读写（`fileio.py`）、退出码，并引入 ruff 格式化与检查；测试辅助函数移到 `tests/helpers.py`。第 1 项的 `SKILL.md` 瘦身与第 4 项尚未开始。
+> 状态（2026-12-08）：完成工程整理。`README.md` 去掉与 `SKILL.md` 重复的规则，只留安装、结构、命令；`docs/conventions.md` 补齐代码、文档、测试与提交规范；脚本统一路径常量（`project_paths.py`）、JSON 读写（`fileio.py`）、退出码，并引入 ruff 格式化与检查；测试辅助函数移到 `tests/helpers.py`。第 4 项尚未开始。
+>
+> 第 1 项第一步（2026-12-08）：`SKILL.md` 从 125 行、约 1.1 万字节缩到 84 行、约 5.7 千字节，只保留主流程、两道停止点、每步要读的文件、命令和边界。细则移入 `references/`，没有删除规则：画风、读者与人称移入 `workspace-memory.md`，`title_id` 与确认记录移入 `title-strategy.md`，新增 `publish-data.md`，图片审核命令移入 `qa-checklist.md`；同时修正 `cards-schema.md`“默认 4 张”与主流程“图数随大纲”的矛盾。规则总量只减少约 3%，`references/` 之间的重复与否定句还要继续清理。
 
 1. **规则瘦身**：
    - `SKILL.md` 只保留现行流程和要读哪些文件，目标 60 行以内。
