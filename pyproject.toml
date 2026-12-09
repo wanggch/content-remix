@@ -17,6 +17,6 @@ ignore = ["E501"]
 # 脚本之间以同目录模块互相导入（python3 scripts/xxx.py 运行），视为本项目模块。
 known-first-party = [
     "apply_style", "build_prompt", "evaluate", "fileio", "ingest", "post_state",
-    "project_memory", "project_paths", "publish_data", "quality_check", "review_agy",
+    "project_memory", "project_paths", "publish_data", "quality_check",
     "test_skill", "helpers",
 ]

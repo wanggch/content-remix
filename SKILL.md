@@ -28,11 +28,7 @@ python3 "$SKILL_DIR/scripts/project_memory.py" context --workspace "$WORKSPACE" 
 
 ## 2. 演变标题，停止，等待确认
 
-按 `references/title-strategy.md` 拆出原标题公式，演变10个真正不同的主题，每项 1 个标题，以 T01—T10 存入 `标题方案.md`，全部标为待选。再按 `references/independent-review.md` 复核并逐项处置：
-
-```bash
-python3 "$SKILL_DIR/scripts/review_agy.py" --workspace "$WORKSPACE" --target "$REFERENCE" --stage titles
-```
+按 `references/title-strategy.md` 拆出原标题公式，演变10个真正不同的主题，每项 1 个标题，以 T01—T10 存入 `标题方案.md`，全部标为待选，并按该文件的判断标准自查一遍。
 
 向用户展示 10 个标题后**停止，等待确认**。推荐不等于确认。以后用户选库中其他标题时，直接读取已存资料新建一篇，文章关联列表追加而非覆盖。
 
@@ -68,10 +64,7 @@ python3 "$SKILL_DIR/scripts/build_prompt.py" --project "$PROJECT"
 ```bash
 python3 "$SKILL_DIR/scripts/quality_check.py" --project "$PROJECT"
 python3 "$SKILL_DIR/scripts/project_memory.py" sync --workspace "$WORKSPACE"
-python3 "$SKILL_DIR/scripts/review_agy.py" --workspace "$WORKSPACE" --target "$PROJECT" --stage prompt
 ```
-
-复核建议按 `references/independent-review.md` 逐项核实、记录处置。
 
 ## 6. 交付
 
@@ -81,4 +74,4 @@ python3 "$SKILL_DIR/scripts/review_agy.py" --workspace "$WORKSPACE" --target "$P
 
 - 交付止于完整提示词：生图由用户在网页端完成，本 Skill 不调用生图工具或 API，不要求回传图片。用户以后另行明确要求时，才按 `references/qa-checklist.md` 审核实际图片。
 - 写作中发现已确认标题或大纲需要实质改变，提出修改并回到对应确认阶段；语句润色和不改变观点的分镜优化可内部完成。
-- 结论如实区分：程序检查通过不等于语义通过，agy 返回不等于审核通过，`--ack` 登记不等于复核；两道确认只依据会话中用户的实际表态。
+- 结论如实区分：程序检查通过不等于语义通过；两道确认只依据会话中用户的实际表态。

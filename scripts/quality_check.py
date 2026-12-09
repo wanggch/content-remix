@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import struct
 from pathlib import Path
@@ -18,7 +17,6 @@ from project_paths import (
     CARDS,
     CONTRACT,
     IMAGES,
-    OUTLINE,
     POSTS,
     REFERENCE_LINK,
     REFS,
@@ -29,7 +27,6 @@ from project_paths import (
     resolve,
     source_root,
 )
-from review_agy import record_path as review_record_path
 
 REQUIRED = [STORYBOARD, CAPTION, REVIEW_LOG, CARDS, CONTRACT, BATCH]
 
@@ -43,26 +40,6 @@ def png_dimensions(path: Path) -> tuple[int, int]:
     if not width or not height:
         raise ValueError("图片尺寸非法")
     return width, height
-
-
-def hashes_match(root: Path, hashes: object) -> bool:
-    """复核记录中的输入哈希是否与当前文件一致；路径按工作区解析，旧路径按文件名回退到本篇。"""
-    if not isinstance(hashes, dict):
-        return False
-    workspace = root.parents[1] if len(root.parents) >= 2 and root.parent.name == POSTS.name else root.parent
-    for rel_path, expected_sha in hashes.items():
-        candidate = workspace / rel_path
-        if not candidate.is_file():
-            for suffix in (OUTLINE, CARDS, BATCH):
-                if rel_path.endswith(str(suffix)):
-                    candidate = resolve(root, suffix)
-                    break
-        if (
-            candidate.is_file()
-            and hashlib.sha256(candidate.read_text(encoding="utf-8").encode()).hexdigest() != expected_sha
-        ):
-            return False
-    return True
 
 
 def inspect(root: Path, *, check_images: bool = False) -> tuple[list[str], list[str], list[str]]:
@@ -129,24 +106,6 @@ def inspect(root: Path, *, check_images: bool = False) -> tuple[list[str], list[
             info.append("未设置 cover：第 1 张即信息流封面，建议在 cards.json 指定封面钩子文字（cover.hook）")
         if any(data["format_contract"][key]["source"] == "unknown" for key in DIMENSIONS):
             warnings.append("创作约束中有未知素材，不能宣称已完成对应对标拆解")
-    review_record = review_record_path(root, "prompt")
-    if review_record.is_file():
-        try:
-            review = json.loads(review_record.read_text(encoding="utf-8"))
-            if not isinstance(review, dict) or review.get("status") != "review_returned":
-                warnings.append("提示词独立复核未完成，不能视为已通过独立审查")
-            elif not hashes_match(root, review.get("input_sha256")):
-                acks = [
-                    a
-                    for a in review.get("acknowledged", [])
-                    if isinstance(a, dict) and hashes_match(root, a.get("input_sha256"))
-                ]
-                if acks:
-                    info.append(f"复核后有已登记的修改，终稿未再次外部复核：{acks[-1].get('reason', '')}")
-                else:
-                    warnings.append("提示词独立复核报告早于最新修改（输入哈希已变更），不得宣称终稿已经独立复核")
-        except (OSError, ValueError):
-            warnings.append(f"{review_record.relative_to(root)} 格式无效")
     if data and check_images:
         cards = data["cards"]
         ratio_w, ratio_h = map(int, data["aspect_ratio"].split(":"))

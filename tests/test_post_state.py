@@ -1,9 +1,7 @@
 import json
-import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import MagicMock, patch
 
 from helpers import cli, complete_project, load_script, sample_data, write_data
 
@@ -115,62 +113,6 @@ class PostStateTest(unittest.TestCase):
         self.assertIn("处置记录保持不变。", text)
         history = json.loads((self.workspace / ".content-remix/topic-history.json").read_text(encoding="utf-8"))
         self.assertEqual(history["topics"][0]["stage"], "outline_pending")
-
-
-class ReviewAckAndModelTest(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name)
-        (self.root / ".content-remix").mkdir()
-        (self.root / ".content-remix/account-profile.md").write_text("宝妈读者", encoding="utf-8")
-        self.project = self.root / "posts/demo"
-        complete_project(self.project, sample_data())
-        (self.project / "创作资料/大纲.md").write_text("已确认大纲", encoding="utf-8")
-        self.review = load_script("review_agy")
-
-    def tearDown(self):
-        self.tmp.cleanup()
-
-    def run_review(self):
-        process = MagicMock(returncode=0)
-        process.communicate.return_value = ("无阻断问题", "")
-        with patch.object(self.review.subprocess, "Popen", return_value=process) as popen:
-            self.review.run_review(self.root, self.project, "prompt")
-        return popen.call_args.args[0]
-
-    def test_ack_turns_stale_warning_into_recorded_info(self):
-        qc = load_script("quality_check")
-        self.run_review()
-        with self.assertRaises(ValueError):
-            self.review.acknowledge(self.root, self.project, "prompt", "没有修改")  # 未改动无需登记
-        (self.project / "创作资料/大纲.md").write_text("复核后润色的大纲", encoding="utf-8")
-        _, warnings, _ = qc.inspect(self.project)
-        self.assertTrue(any("早于最新修改" in w for w in warnings))
-        self.review.acknowledge(self.root, self.project, "prompt", "末轮只调整措辞，未再次外部复核")
-        _, warnings, info = qc.inspect(self.project)
-        self.assertFalse(any("早于最新修改" in w for w in warnings))
-        self.assertTrue(any("末轮只调整措辞" in i for i in info))
-        # 登记之后再改，仍然提示过期
-        (self.project / "创作资料/大纲.md").write_text("又改了一次", encoding="utf-8")
-        self.assertTrue(any("早于最新修改" in w for w in qc.inspect(self.project)[1]))
-
-    def test_ack_requires_returned_review(self):
-        record = self.project / "记录/提示词独立复核.json"
-        record.parent.mkdir(exist_ok=True)
-        record.write_text(json.dumps({"status": "failed"}), encoding="utf-8")
-        with self.assertRaises(ValueError):
-            self.review.acknowledge(self.root, self.project, "prompt", "理由")
-
-    def test_model_comes_from_env_then_workspace_config(self):
-        self.assertIn("gemini-4-hydrogen-high", self.run_review())
-        (self.root / ".content-remix/config.json").write_text(
-            json.dumps({"review_model": "model-from-config"}), encoding="utf-8"
-        )
-        self.assertIn("model-from-config", self.run_review())
-        with patch.dict(os.environ, {"CONTENT_REMIX_REVIEW_MODEL": "model-from-env"}):
-            self.assertIn("model-from-env", self.run_review())
-        record = json.loads((self.project / "记录/提示词独立复核.json").read_text(encoding="utf-8"))
-        self.assertEqual(record["requested_model"], "model-from-env")
 
 
 if __name__ == "__main__":

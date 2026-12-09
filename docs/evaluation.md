@@ -35,7 +35,6 @@ python3 scripts/evaluate.py --out reports/creative-evaluation.md
 | `evals/benchmark-review.md` | 七项对标语义复核的正反例 |
 | `evals/title-strategy.md` | 10 个演变主题与标题库 |
 | `evals/topic-alignment.md` | 选题贴近、主体任务漂移、空泛标题、仅换词、用户授权拓展、素材缺失 |
-| `evals/independent-review.md` | agy 复核的执行要求 |
 
 这些检查需要实际理解输入，关键词匹配或程序通过不能代替。
 
