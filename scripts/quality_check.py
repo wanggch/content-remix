@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check compiled delivery and image files; semantic/visual review remains separate."""
+"""检查文章与对标目录的文件完整性、编译一致性和确认关卡；不做语义或视觉判断。"""
 
 from __future__ import annotations
 
@@ -7,21 +7,31 @@ import argparse
 import hashlib
 import json
 import struct
-import sys
 from pathlib import Path
 
-from project_paths import IMAGES, POSTS, REFS, SOURCE, resolve, source_root
-from build_prompt import BATCH_PATH, CONTRACT_PATH, DIMENSIONS, load_project, render_batch, render_contract
 import post_state
+from build_prompt import DIMENSIONS, load_project, render_batch, render_contract
+from project_paths import (
+    ANALYSIS,
+    BATCH,
+    CAPTION,
+    CARDS,
+    CONTRACT,
+    IMAGES,
+    OUTLINE,
+    POSTS,
+    REFERENCE_LINK,
+    REFS,
+    REVIEW_LOG,
+    SOURCE,
+    STORYBOARD,
+    TITLES,
+    resolve,
+    source_root,
+)
+from review_agy import record_path as review_record_path
 
-REQUIRED = [
-    "创作资料/选题与分镜.md",
-    "发布文案.md",
-    "记录/审核.md",
-    "创作资料/cards.json",
-    str(CONTRACT_PATH),
-    str(BATCH_PATH),
-]
+REQUIRED = [STORYBOARD, CAPTION, REVIEW_LOG, CARDS, CONTRACT, BATCH]
 
 
 def png_dimensions(path: Path) -> tuple[int, int]:
@@ -43,8 +53,8 @@ def hashes_match(root: Path, hashes: object) -> bool:
     for rel_path, expected_sha in hashes.items():
         candidate = workspace / rel_path
         if not candidate.is_file():
-            for suffix in ("创作资料/大纲.md", "创作资料/cards.json", "创作提示词.md"):
-                if rel_path.endswith(suffix):
+            for suffix in (OUTLINE, CARDS, BATCH):
+                if rel_path.endswith(str(suffix)):
                     candidate = resolve(root, suffix)
                     break
         if (
@@ -81,8 +91,9 @@ def inspect(root: Path, *, check_images: bool = False) -> tuple[list[str], list[
         material = source_root(root)
         if not (material / "source.md").is_file() or not (material / "source.md").stat().st_size:
             errors.append(f"缺少或为空：{SOURCE}/source.md（含共享引用）")
-        if not (root / "创作资料/对标引用.json").exists() and not (root / "创作资料/对标分析.md").is_file():
-            errors.append("缺少：创作资料/对标分析.md")
+        own_analysis = CARDS.parent / ANALYSIS
+        if not (root / REFERENCE_LINK).exists() and not (root / own_analysis).is_file():
+            errors.append(f"缺少：{own_analysis}")
     except (OSError, ValueError) as exc:
         errors.append(f"对标引用不可用：{exc}")
         material = root / SOURCE
@@ -92,7 +103,7 @@ def inspect(root: Path, *, check_images: bool = False) -> tuple[list[str], list[
     except (OSError, ValueError) as exc:
         errors.append(f"cards.json 格式不可用：{exc}")
     if data:
-        for relative, expected in [(BATCH_PATH, render_batch(data)), (CONTRACT_PATH, render_contract(data))]:
+        for relative, expected in [(BATCH, render_batch(data)), (CONTRACT, render_contract(data))]:
             try:
                 actual = resolve(root, relative).read_text(encoding="utf-8")
                 if actual != expected and published:
@@ -118,7 +129,7 @@ def inspect(root: Path, *, check_images: bool = False) -> tuple[list[str], list[
             info.append("未设置 cover：第 1 张即信息流封面，建议在 cards.json 指定封面钩子文字（cover.hook）")
         if any(data["format_contract"][key]["source"] == "unknown" for key in DIMENSIONS):
             warnings.append("创作约束中有未知素材，不能宣称已完成对应对标拆解")
-    review_record = resolve(root, "记录/提示词独立复核.json")
+    review_record = review_record_path(root, "prompt")
     if review_record.is_file():
         try:
             review = json.loads(review_record.read_text(encoding="utf-8"))
@@ -135,7 +146,7 @@ def inspect(root: Path, *, check_images: bool = False) -> tuple[list[str], list[
                 else:
                     warnings.append("提示词独立复核报告早于最新修改（输入哈希已变更），不得宣称终稿已经独立复核")
         except (OSError, ValueError):
-            warnings.append("记录/提示词独立复核.json 格式无效")
+            warnings.append(f"{review_record.relative_to(root)} 格式无效")
     if data and check_images:
         cards = data["cards"]
         ratio_w, ratio_h = map(int, data["aspect_ratio"].split(":"))
@@ -176,7 +187,7 @@ def inspect_reference(ref: Path) -> tuple[list[str], list[str]]:
             warnings.append("采集状态不是 ok，素材可能不完整")
     except (OSError, ValueError):
         warnings.append(f"缺少有效的 {SOURCE}/source.json；来源完整性尚未核实")
-    for name in ("对标分析.md", "标题方案.md"):
+    for name in (ANALYSIS, TITLES):
         if not (ref / name).is_file():
             warnings.append(f"尚未建立：{name}")
     return errors, warnings
@@ -196,7 +207,7 @@ def inspect_workspace(
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description=__doc__)
     target = ap.add_mutually_exclusive_group(required=True)
     target.add_argument("--project", type=Path, help="检查单篇文章目录")
     target.add_argument("--workspace", type=Path, help="检查工作区内全部对标（refs/）与文章（posts/）")
@@ -223,4 +234,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate creative data and compile one batch prompt without model/API calls."""
+"""校验 cards.json，并编译创作约束和一份整组图片提示词；不调用任何模型或 API。"""
 
 from __future__ import annotations
 
@@ -8,6 +8,8 @@ import json
 import re
 import sys
 from pathlib import Path
+
+from project_paths import BATCH, CARDS, CONTRACT, resolve
 
 STRUCTURES = {
     "parallel": ("并列卡片", "每张表达一个独立观点或场景。人物与画风统一，场景和时间可不同，不强行编成连续剧情。"),
@@ -23,7 +25,6 @@ DIMENSIONS = {
     "visual": "通用视觉",
 }
 PLACEHOLDER = re.compile(r"〔[^〕\n]*〕|\{\{[^}\n]*\}\}|【(?:填写|填入|粘贴|待填)[^】\n]*】")
-from project_paths import BATCH as BATCH_PATH, CARDS, CONTRACT as CONTRACT_PATH, resolve
 
 
 def require_text(obj: dict, key: str, location: str) -> str:
@@ -213,9 +214,9 @@ def main() -> int:
     project = args.project.expanduser().resolve()
     try:
         data = load_project(project, require_cards=not args.contract_only)
-        outputs = {CONTRACT_PATH: render_contract(data)}
+        outputs = {CONTRACT: render_contract(data)}
         if not args.contract_only:
-            outputs[BATCH_PATH] = render_batch(data)
+            outputs[BATCH] = render_batch(data)
         for relative, text in outputs.items():
             target = resolve(project, relative)
             target.parent.mkdir(parents=True, exist_ok=True)

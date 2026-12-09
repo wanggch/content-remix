@@ -1,9 +1,9 @@
-import json
-from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch, MagicMock
-from test_skill import load_script
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+from helpers import load_script
 
 
 class ReviewAgyTest(unittest.TestCase):
@@ -47,7 +47,7 @@ class ReviewAgyTest(unittest.TestCase):
             self.assertIn("未完成", (target / "记录/标题独立复核.md").read_text())
 
     def test_quality_check_warns_on_stale_or_failed_prompt_review(self):
-        from test_skill import complete_project, sample_data
+        from helpers import complete_project, sample_data
 
         qc = load_script("quality_check")
         rev = load_script("review_agy")

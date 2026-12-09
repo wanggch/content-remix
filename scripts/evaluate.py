@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run synthetic creative regression cases and report semantic checks as pending."""
+"""运行合成回归案例，只验证程序约定；语义检查一律标为待审查。"""
 
 from __future__ import annotations
 
@@ -11,7 +11,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-from build_prompt import BATCH_PATH, CONTRACT_PATH, validate
+from build_prompt import validate
+from project_paths import BATCH, CARDS, CONTRACT
 
 SKILL_ROOT = Path(__file__).resolve().parents[1]
 
@@ -47,9 +48,9 @@ def evaluate(catalog: Path) -> tuple[str, int]:
             data = case_data(source["base"], case)
             with tempfile.TemporaryDirectory() as temporary:
                 project = Path(temporary)
-                (project / "创作资料").mkdir()
+                (project / CARDS).parent.mkdir()
                 original = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
-                (project / "创作资料/cards.json").write_text(original, encoding="utf-8")
+                (project / CARDS).write_text(original, encoding="utf-8")
                 run = subprocess.run(
                     [sys.executable, str(SKILL_ROOT / "scripts/build_prompt.py"), "--project", str(project)],
                     capture_output=True,
@@ -57,7 +58,7 @@ def evaluate(catalog: Path) -> tuple[str, int]:
                 )
                 if run.returncode:
                     raise ValueError(run.stderr.strip() or "生成命令失败")
-                prompt = (project / BATCH_PATH).read_text(encoding="utf-8")
+                prompt = (project / BATCH).read_text(encoding="utf-8")
                 for text in case["must_include"]:
                     if text not in prompt:
                         errors.append(f"缺少结构要求：{text}")
@@ -68,9 +69,9 @@ def evaluate(catalog: Path) -> tuple[str, int]:
                     if card["caption"] not in prompt or card["scene"] not in prompt:
                         errors.append(f"第{card['index']}张完整文案或画面缺失")
                 delivered = {path.relative_to(project) for path in project.rglob("*.md")}
-                if delivered != {BATCH_PATH, CONTRACT_PATH}:
+                if delivered != {BATCH, CONTRACT}:
                     errors.append("交付文件不符合单份整组提示词约定")
-                if (project / "创作资料/cards.json").read_text(encoding="utf-8") != original:
+                if (project / CARDS).read_text(encoding="utf-8") != original:
                     errors.append("生成脚本改写了创作数据")
         except (OSError, ValueError, KeyError, TypeError) as exc:
             errors.append(str(exc))

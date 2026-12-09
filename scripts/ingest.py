@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Best-effort WeChat article ingestion with stdlib only; no anti-bot bypass."""
+"""把公众号文章（链接、本地 HTML、文本或截图）尽力采集到对标目录的 raw/；只用标准库，不绕过反爬。"""
 
 from __future__ import annotations
 
 import argparse
 import html
-import json
 import mimetypes
 import re
 import shutil
@@ -16,6 +15,9 @@ import urllib.request
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
+
+from fileio import write_json
+from project_paths import SOURCE, resolve
 
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Safari/537.36"
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
@@ -299,8 +301,6 @@ def main() -> int:
         ap.error("--max-images 必须在 0..100 范围")
 
     root = Path(args.out).expanduser().resolve()
-    from project_paths import SOURCE, resolve
-
     source_dir = resolve(root, SOURCE)
     (source_dir / "images").mkdir(parents=True, exist_ok=True)
     (source_dir / "screenshots").mkdir(parents=True, exist_ok=True)
@@ -412,7 +412,7 @@ def main() -> int:
         "screenshots": screenshot_paths,
         "warnings": warnings,
     }
-    (source_dir / "source.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    write_json(source_dir / "source.json", manifest)
     print(f"采集状态：{status}; 正文字符：{text_length}; 图片：{len(images)}; 截图：{len(screenshot_paths)}")
     print(f"结果：{source_dir / 'source.md'}")
     for w in warnings:

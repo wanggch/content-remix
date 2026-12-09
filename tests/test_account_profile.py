@@ -2,7 +2,8 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from test_skill import load_script
+
+from helpers import load_script
 
 
 class AccountProfileTest(unittest.TestCase):

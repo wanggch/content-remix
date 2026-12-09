@@ -1,7 +1,8 @@
 import tempfile
 import unittest
 from pathlib import Path
-from test_skill import complete_project, sample_data, load_script
+
+from helpers import complete_project, load_script, sample_data
 
 
 class TitleStrategyTest(unittest.TestCase):

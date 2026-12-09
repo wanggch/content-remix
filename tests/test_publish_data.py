@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from test_skill import cli, complete_project, load_script, sample_data, write_data
+from helpers import cli, complete_project, load_script, sample_data, write_data
 
 
 class PublishDataTest(unittest.TestCase):

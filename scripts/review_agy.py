@@ -1,25 +1,32 @@
-"""Independent editorial review via agy. Never applies reviewer suggestions."""
+#!/usr/bin/env python3
+"""调用 agy 对标题库或完整提示词做独立复核；只记录建议，从不自动应用。"""
+
+from __future__ import annotations
 
 import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import signal
 import subprocess
+import sys
 import tempfile
 from datetime import datetime, timezone
+from pathlib import Path
+
+from fileio import write_json
+from project_paths import ANALYSIS, BATCH, CARDS, MEMORY_DIR, OUTLINE, TITLES
 
 MODEL = "gemini-4-hydrogen-high"  # 默认值；可用环境变量或工作区配置覆盖
 MODEL_ENV = "CONTENT_REMIX_REVIEW_MODEL"
 
 
-def resolve_model(workspace):
+def resolve_model(workspace: Path | str) -> str:
     """优先级：环境变量 > 工作区 .content-remix/config.json 的 review_model > 默认值。"""
     value = os.environ.get(MODEL_ENV, "").strip()
     if value:
         return value
-    config = Path(workspace) / ".content-remix/config.json"
+    config = Path(workspace) / MEMORY_DIR / "config.json"
     if config.is_file():
         data = json.loads(config.read_text(encoding="utf-8"))
         value = data.get("review_model") if isinstance(data, dict) else None
@@ -28,18 +35,18 @@ def resolve_model(workspace):
     return MODEL
 
 
-def record_path(target, stage):
+def record_path(target: Path | str, stage: str) -> Path:
     return Path(target) / "记录" / ("标题独立复核.json" if stage == "titles" else "提示词独立复核.json")
 
 
-def build_input(workspace, target, stage):
+def build_input(workspace: Path | str, target: Path | str, stage: str) -> tuple[str, dict[str, str]]:
     workspace, target = Path(workspace).resolve(), Path(target).resolve()
     target.relative_to(workspace)
-    files = [workspace / ".content-remix/account-profile.md"]
+    files = [workspace / MEMORY_DIR / "account-profile.md"]
     if stage == "titles":
-        files += [target / "对标分析.md", target / "标题方案.md"]
+        files += [target / ANALYSIS, target / TITLES]
     else:
-        files += [target / "创作资料/大纲.md", target / "创作资料/cards.json", target / "创作提示词.md"]
+        files += [target / OUTLINE, target / CARDS, target / BATCH]
     material, hashes = [], {}
     for path in files:
         text = path.read_text(encoding="utf-8")
@@ -67,7 +74,9 @@ def build_input(workspace, target, stage):
     return prompt, hashes
 
 
-def run_review(workspace, target, stage, timeout=240, executable="agy"):
+def run_review(
+    workspace: Path | str, target: Path | str, stage: str, timeout: int = 240, executable: str = "agy"
+) -> dict:
     workspace, target = Path(workspace).resolve(), Path(target).resolve()
     out = record_path(target, stage)
     report = out.with_suffix(".md")
@@ -110,10 +119,10 @@ def run_review(workspace, target, stage, timeout=240, executable="agy"):
             )
             try:
                 stdout, stderr = proc.communicate(timeout=timeout + 10)
-            except subprocess.TimeoutExpired:
+            except subprocess.TimeoutExpired as exc:
                 os.killpg(proc.pid, signal.SIGKILL)
                 proc.communicate()
-                raise RuntimeError("agy复核超时，未完成，不能视为通过")
+                raise RuntimeError("agy复核超时，未完成，不能视为通过") from exc
         record["returncode"] = proc.returncode
         if proc.returncode != 0 or not stdout.strip():
             raise RuntimeError("agy未返回有效审查：" + stderr[-1500:])
@@ -129,12 +138,11 @@ def run_review(workspace, target, stage, timeout=240, executable="agy"):
         record["error"] = str(exc)
         report.parent.mkdir(parents=True, exist_ok=True)
         report.write_text("# agy独立复核未完成\n\n" + str(exc) + "\n不能视为通过。\n", encoding="utf-8")
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    write_json(out, record)
     return record
 
 
-def acknowledge(workspace, target, stage, reason):
+def acknowledge(workspace: Path | str, target: Path | str, stage: str, reason: str) -> dict:
     """登记复核之后的修改：不伪造复核，只声明终稿未再次外部复核及原因。"""
     workspace, target = Path(workspace).resolve(), Path(target).resolve()
     out = record_path(target, stage)
@@ -149,12 +157,12 @@ def acknowledge(workspace, target, stage, reason):
     record.setdefault("acknowledged", []).append(
         {"at": datetime.now(timezone.utc).isoformat(), "reason": reason.strip(), "input_sha256": hashes}
     )
-    out.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    write_json(out, record)
     return record
 
 
-def main():
-    parser = argparse.ArgumentParser()
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workspace", required=True)
     parser.add_argument("--target", required=True, help="标题阶段传对标目录；提示词阶段传文章目录")
     parser.add_argument("--stage", choices=["titles", "prompt"], required=True)
@@ -167,8 +175,8 @@ def main():
         try:
             acknowledge(args.workspace, args.target, args.stage, args.ack)
         except (OSError, ValueError) as exc:
-            print(f"登记失败：{exc}")
-            return 1
+            print(f"登记失败：{exc}", file=sys.stderr)
+            return 2
         print("已登记复核后修改；终稿仍不能宣称已独立复核")
         return 0
     result = run_review(args.workspace, args.target, args.stage, args.timeout)

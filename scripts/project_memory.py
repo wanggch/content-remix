@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Workspace-local preferences and searchable topic history; no model/API calls."""
+"""维护工作区偏好、历史选题索引与标题库关联；不调用任何模型或 API。"""
 
 from __future__ import annotations
 
@@ -7,39 +7,17 @@ import argparse
 import json
 import re
 import sys
-import tempfile
 from pathlib import Path
 
-from build_prompt import load_project
-from publish_data import summary as publish_summary
 import post_state
-
-MEMORY_DIR = ".content-remix"
-
-
-def read_json(path: Path, default: dict) -> dict:
-    if not path.exists():
-        return default
-    data = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(data, dict):
-        raise ValueError(f"{path} 必须是对象")
-    return data
-
-
-def save_json(path: Path, data: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as file:
-        temporary = Path(file.name)
-        json.dump(data, file, ensure_ascii=False, indent=2)
-        file.write("\n")
-    try:
-        temporary.replace(path)
-    finally:
-        temporary.unlink(missing_ok=True)
+from build_prompt import load_project
+from fileio import read_json_object, write_json
+from project_paths import CARDS, MEMORY_DIR, POSTS, REFERENCE_LINK, REFS, TITLES, reference_root
+from publish_data import summary as publish_summary
 
 
 def preferences(workspace: Path) -> list[dict]:
-    data = read_json(workspace / MEMORY_DIR / "preferences.json", {"schema_version": 1, "entries": []})
+    data = read_json_object(workspace / MEMORY_DIR / "preferences.json", {"schema_version": 1, "entries": []})
     entries = data.get("entries")
     if data.get("schema_version") != 1 or not isinstance(entries, list):
         raise ValueError("preferences.json 格式不可用")
@@ -68,10 +46,8 @@ def effective_preferences(entries: list[dict]) -> list[dict]:
 
 def sync(workspace: Path) -> dict:
     topics = []
-    from project_paths import POSTS, resolve
-
     for project in sorted((workspace / POSTS).glob("*")):
-        if not project.is_dir() or not resolve(project, "创作资料/cards.json").is_file():
+        if not project.is_dir() or not (project / CARDS).is_file():
             continue
         data = load_project(project)
         bubble_cards = [
@@ -80,14 +56,12 @@ def sync(workspace: Path) -> dict:
             if "bubble_text" in card or any(r.get("kind") == "bubble" for r in card.get("text_regions", []))
         ]
         ref_label = None
-        ref_file = resolve(project, "创作资料/对标引用.json")
-        if ref_file.is_file():
-            try:
-                ref_data = json.loads(ref_file.read_text(encoding="utf-8"))
-                ref_target = (project / ref_data["reference_path"]).resolve()
+        try:
+            ref_target = reference_root(project)
+            if ref_target is not None:
                 ref_label = str(ref_target.relative_to(workspace.resolve()))
-            except (OSError, ValueError, KeyError):
-                ref_label = None
+        except (OSError, ValueError):
+            ref_label = None
         topic_item = {
             "project": str(project.relative_to(workspace)),
             "title": data["title"],
@@ -114,21 +88,19 @@ def sync(workspace: Path) -> dict:
     # 仅在全部项目可解析后更新索引，避免错误时覆盖有效历史。
     entries = preferences(workspace)
     history = {"schema_version": 1, "topics": topics}
-    save_json(workspace / MEMORY_DIR / "topic-history.json", history)
+    write_json(workspace / MEMORY_DIR / "topic-history.json", history)
     sync_title_libraries(workspace)
     preference_path = workspace / MEMORY_DIR / "preferences.json"
     if not preference_path.exists():
-        save_json(preference_path, {"schema_version": 1, "entries": entries})
+        write_json(preference_path, {"schema_version": 1, "entries": entries})
     return history
 
 
 def title_links(workspace: Path) -> dict[Path, dict[str, list[Path]]]:
     """按 对标引用.json 的 title_id 收集：{对标目录: {标题ID: [文章目录]}}。"""
-    from project_paths import POSTS
-
     links: dict[Path, dict[str, list[Path]]] = {}
     for project in sorted(p for p in (workspace / POSTS).glob("*") if p.is_dir()):
-        ref_file = project / "创作资料/对标引用.json"
+        ref_file = project / REFERENCE_LINK
         if not ref_file.is_file():
             continue
         ref = json.loads(ref_file.read_text(encoding="utf-8"))
@@ -144,13 +116,11 @@ def title_links(workspace: Path) -> dict[Path, dict[str, list[Path]]]:
 
 def sync_title_libraries(workspace: Path) -> list[Path]:
     """只改写标题库表格的“状态”“已关联文章目录”两列；其他内容不动。"""
-    from project_paths import REFS
-
     workspace = workspace.resolve()
     links = title_links(workspace)
     changed = []
     for ref in sorted(p for p in (workspace / REFS).glob("*") if p.is_dir()):
-        path = ref / "标题方案.md"
+        path = ref / TITLES
         if not path.is_file():
             continue
         lines = path.read_text(encoding="utf-8").split("\n")
@@ -188,7 +158,7 @@ def record_preference(workspace: Path, *, kind: str, key: str, value: str, evide
     entries = preferences(workspace)
     if entry not in entries:
         entries.append(entry)
-    save_json(workspace / MEMORY_DIR / "preferences.json", {"schema_version": 1, "entries": entries})
+    write_json(workspace / MEMORY_DIR / "preferences.json", {"schema_version": 1, "entries": entries})
 
 
 def grams(text: str) -> set[str]:
@@ -198,7 +168,7 @@ def grams(text: str) -> set[str]:
 
 def context(workspace: Path, query: str = "", exclude_project: str = "") -> dict:
     entries = preferences(workspace)
-    history = read_json(workspace / MEMORY_DIR / "topic-history.json", {"schema_version": 1, "topics": []})
+    history = read_json_object(workspace / MEMORY_DIR / "topic-history.json", {"schema_version": 1, "topics": []})
     if history.get("schema_version") != 1 or not isinstance(history.get("topics"), list):
         raise ValueError("topic-history.json 格式不可用；请运行 sync 重建")
     topics = []

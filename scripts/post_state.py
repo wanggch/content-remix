@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Per-post workflow state: confirmations with evidence, and forward-only stages."""
+"""记录每篇文章的确认证据与阶段；阶段只前进不后退。"""
 
 from __future__ import annotations
 
 import argparse
 import json
 import sys
-import tempfile
 from datetime import datetime
 from pathlib import Path
 
+from fileio import write_json
 from project_paths import BATCH, POSTS
+from project_paths import STATE as STATE_FILE
 
-STATE_FILE = Path("创作资料/状态.json")
 STAGES = {
     "outline_pending": "大纲待确认",
     "outline_confirmed": "大纲已确认，创作中",
@@ -55,16 +55,7 @@ def confirmed(data: dict | None, gate: str) -> bool:
 
 def save(project: Path, data: dict) -> None:
     validate(data)
-    path = project / STATE_FILE
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False) as file:
-        temporary = Path(file.name)
-        json.dump(data, file, ensure_ascii=False, indent=2)
-        file.write("\n")
-    try:
-        temporary.replace(path)
-    finally:
-        temporary.unlink(missing_ok=True)
+    write_json(project / STATE_FILE, data)
 
 
 def new_state() -> dict:

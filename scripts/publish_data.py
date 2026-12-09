@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Structured publish metrics for posts and benchmarks; reports compare, never attribute."""
+"""记录与汇总文章、对标的发布数据；汇总只做并列对比，不做归因。"""
 
 from __future__ import annotations
 
@@ -7,12 +7,12 @@ import argparse
 import json
 import statistics
 import sys
-import tempfile
 from datetime import datetime
 from pathlib import Path
 
 import post_state
-from project_paths import POSTS, REFS
+from fileio import write_json
+from project_paths import CARDS, POSTS, REFS, load_reference_link
 
 POST_FILE = Path("记录/发布数据.json")
 REFERENCE_FILE = Path("记录/对标数据.json")
@@ -63,18 +63,6 @@ def validate_snapshot(snapshot: object) -> None:
         datetime.fromisoformat(observed)
 
 
-def save_record(path: Path, data: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False) as file:
-        temporary = Path(file.name)
-        json.dump(data, file, ensure_ascii=False, indent=2)
-        file.write("\n")
-    try:
-        temporary.replace(path)
-    finally:
-        temporary.unlink(missing_ok=True)
-
-
 def add_snapshot(path: Path, snapshot: dict, *, fields: dict | None = None) -> dict:
     """追加快照，不覆盖历史；fields 只更新显式给出的发布信息。"""
     validate_snapshot(snapshot)
@@ -83,7 +71,7 @@ def add_snapshot(path: Path, snapshot: dict, *, fields: dict | None = None) -> d
         if value is not None:
             data[key] = value
     data["snapshots"].append(snapshot)
-    save_record(path, data)
+    write_json(path, data)
     return data
 
 
@@ -107,10 +95,9 @@ def summary(project: Path) -> dict | None:
 
 
 def reference_of(project: Path) -> tuple[str | None, str | None]:
-    path = project / "创作资料/对标引用.json"
-    if not path.is_file():
+    data = load_reference_link(project)
+    if data is None:
         return None, None
-    data = json.loads(path.read_text(encoding="utf-8"))
     target = (project / data["reference_path"]).resolve()
     return target.name, data.get("title_id")
 
@@ -130,7 +117,7 @@ def report(workspace: Path, window: str = "24h") -> str:
     rows, groups = [], {}
     for project in sorted(p for p in (workspace / POSTS).glob("*") if p.is_dir()):
         record = load_record(project / POST_FILE)
-        cards_path = project / "创作资料/cards.json"
+        cards_path = project / CARDS
         cards = json.loads(cards_path.read_text(encoding="utf-8")) if cards_path.is_file() else {}
         ref, title_id = reference_of(project)
         in_window = latest(record, window)
@@ -160,7 +147,7 @@ def report(workspace: Path, window: str = "24h") -> str:
         "",
         "只并列展示用户报告的数据，不做归因：样本少、观察时点不同、曝光与粉丝基数未知时，差异不能说明是标题、内容或画风导致的。",
         "",
-        f"## 各篇数据",
+        "## 各篇数据",
         "",
         f"| 文章 | 标题 | 对标 / 标题ID | 结构 | 图数 | {window} 阅读 | {window} 点赞 | 最新阅读（窗口） | 对标阅读 |",
         "|---|---|---|---|---|---|---|---|---|",

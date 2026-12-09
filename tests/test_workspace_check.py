@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from test_skill import cli, complete_project, sample_data
+from helpers import cli, complete_project, sample_data
 
 
 class WorkspaceCheckTest(unittest.TestCase):

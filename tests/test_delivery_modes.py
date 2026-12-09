@@ -3,7 +3,8 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from test_skill import load_script, sample_data, complete_project
+
+from helpers import complete_project, load_script, sample_data
 
 
 class DeliveryModesTest(unittest.TestCase):

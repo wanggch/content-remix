@@ -2,7 +2,8 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from test_skill import sample_data, cli, write_png
+
+from helpers import cli, sample_data, write_png
 from project_paths import resolve
 
 
