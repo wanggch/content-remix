@@ -8,17 +8,19 @@
 - **选题与标题库**：从一个对标衍生 10 个不同主题，存档供多篇文章复用。
 - **分阶段创作**：确认标题后出大纲，确认大纲后写发布文案和逐图分镜。
 - **定位与画风复用**：参考账号定位、历史偏好和当前画风。
+- **agy 独立复核**：标题库和完整提示词交付前各请 agy 独立审查一次，记录处置。
 - **提示词编译与检查**：检查文案、分镜和提示词，交付整组配图提示词；不自动生图或发布，图片审核按需进行。
 
 ## 安装与依赖
 
+Skill 安装到创作工作区（以仓库内的 `workspace/` 为例），不在源码仓根目录安装：
+
 ```bash
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-bash install.sh all --force
+cd workspace
+bash ../install.sh all --force
 ```
 
-安装副本位于项目`.agents/skills/content-remix`（Codex与agy共用）和`.claude/skills/content-remix`。可用`bash install.sh agy --force`仅安装共享副本；`all`只安装共享目录一次，不创建`.agent/`，不写全局目录。修改源文件后同步，重新开会话加载。个人作品、偏好和风格不打包进安装副本。Pillow用于实际生图后的解码及白底处理，离线提示词生成只需Python标准库。
+安装副本位于工作区`.agents/skills/content-remix`（Codex与agy共用）和`.claude/skills/content-remix`。可用`bash install.sh agy --force`仅安装共享副本；`all`只安装共享目录一次，不创建`.agent/`，不写全局目录。修改源码后在工作区重新执行安装，重新开会话加载。个人作品、偏好和风格不打包进安装副本。脚本只依赖 Python 3 标准库，无需额外安装依赖；独立复核需本机已安装并登录`agy`。
 
 ## 仓库与工作区结构
 
@@ -53,7 +55,7 @@ bash install.sh all --force
 
 ## 默认选题原则
 
-从一个对标演变10个不同主题，按原标题公式拟标题，将原素材、原文拆解和标题方案统一保存于`refs/对标主题/`（原始抓取文件位于`raw/`），与原创文章分离。每篇用`创作资料/对标引用.json`引用共享资料（schema_version: 1，reference_path相对文章根目录），不再复制素材。既有本地素材项目仍可检查，不自动迁移已发布记录。既不做同题换皮，也不变成只有赛道关联的泛题。记录原文机制、主题区别及稳定ID；未选标题长期保留，同一对标可以关联多篇独立文章。
+从一个对标演变10个不同主题，按原标题公式拟标题，将原素材、原文拆解和标题方案统一保存于`refs/对标主题/`（原始抓取文件位于`raw/`），与原创文章分离。每篇用`创作资料/对标引用.json`引用共享资料（schema_version: 1，reference_path相对文章根目录），不再复制素材。既不做同题换皮，也不变成只有赛道关联的泛题。记录原文机制、主题区别及稳定ID；未选标题长期保留，同一对标可以关联多篇独立文章。
 
 ## 独立标题策划
 
@@ -70,25 +72,39 @@ bash install.sh all --force
 工作区`.content-remix/styles/current.json`保存暂用视觉配置和认可证据，角色、主题和台词不写入风格配置。新项目可显式复制style_guide/layout：
 
 ```bash
-python3 scripts/apply_style.py --project "$PROJECT" --profile .content-remix/styles/current.json
+python3 scripts/apply_style.py --project "$PROJECT" --profile "$WORKSPACE/.content-remix/styles/current.json"
 ```
 
 复制后由项目JSON独立维护，修改全局配置不会覆盖既有作品。用户本次要求优先。偏好与案例在`.content-remix/`，认可仅适用于明确范围，暂用不等于永久偏好。
 
 ## 完整提示词与整组生成
 
+以下命令中，`$WORKSPACE`为工作区，`$REFERENCE`为对标目录`$WORKSPACE/refs/对标主题`，`$PROJECT`为文章目录`$WORKSPACE/posts/日期-主题`。
+
 ```bash
-python3 scripts/ingest.py --url 'https://mp.weixin.qq.com/s/...' --out "$PROJECT"
-# 由代理写入内容与分镜，然后：
+# 采集对标，写入 $REFERENCE/raw/
+python3 scripts/ingest.py --url 'https://mp.weixin.qq.com/s/...' --out "$REFERENCE"
+# 标题、大纲确认后，由代理写入 cards.json，然后：
 python3 scripts/build_prompt.py --project "$PROJECT" --contract-only
 python3 scripts/build_prompt.py --project "$PROJECT"
 ```
 
 将`创作提示词.md`完整代码块一次提交给ChatGPT，包括全组设定和每张准确文案。不先试首张、不逐张确认、不逐张生成。网页端输出数量受模型与界面限制，不把提示词交付声称为实际图片完成；不自动补图或拆拼图，也不默认要求回传检查。
 
-当前交付止于完整提示词。由用户在ChatGPT网页端手动生成，不调用生图API或宿主生图工具，历史实验性API生图脚本已从本Skill移除。
+当前交付止于完整提示词。由用户在ChatGPT网页端手动生成，不调用生图API或宿主生图工具。
 
-无需配置API或安装Pillow即可编译提示词。提示词交付即完成任务，不把回传或图片审核作为后续待办。默认检查仅针对选题、文案、分镜和提示词；只有用户另行明确请求时才检查图片。已有生成记录仅作为历史事实保留，新提示词项目不要求生成记录。
+无需配置API即可编译提示词。提示词交付即完成任务，不把回传或图片审核作为后续待办。默认检查仅针对选题、文案、分镜和提示词；只有用户另行明确请求时才检查图片。已有生成记录仅作为历史事实保留，新提示词项目不要求生成记录。
+
+## agy独立复核
+
+默认两次：10个标题保存后、交用户选择前；完整提示词编译并内部检查后、交付前。规则见`references/independent-review.md`。
+
+```bash
+python3 scripts/review_agy.py --workspace "$WORKSPACE" --target "$REFERENCE" --stage titles
+python3 scripts/review_agy.py --workspace "$WORKSPACE" --target "$PROJECT" --stage prompt
+```
+
+报告与元数据写入目标目录`记录/`下的`标题独立复核.md/json`或`提示词独立复核.md/json`，并记录输入哈希；输入变化后原报告视为过期。复核只提供建议，不自动应用，`review_returned`不等于审核通过；调用失败如实记录，不能当作已复核。
 
 ## 检查与验证
 
@@ -103,8 +119,12 @@ python3 scripts/build_prompt.py --project "$PROJECT"
 `quality_check.py`默认仅检查文本与编译（含独立复核记录哈希时效与文字分区超长预警），图片检查需显式加`--check-images`。`apply_style.py`默认只应用画风，覆盖排版需显式加`--include-layout`。新作多文字区使用`text_regions`声明类型、位置和准确文字，不强制气泡在顶、解释在底。
 
 ```bash
-.venv/bin/python -m unittest discover -s tests -v
-.venv/bin/python scripts/evaluate.py --out reports/creative-evaluation.md
-.venv/bin/python scripts/quality_check.py --project "$PROJECT"
+# 单篇检查与历史索引更新
+python3 scripts/quality_check.py --project "$PROJECT"
 python3 scripts/project_memory.py sync --workspace "$WORKSPACE"
+
+# 修改 Skill 后，在源码仓根目录执行，再重新安装到工作区
+python3 -m unittest discover -s tests -v
+python3 scripts/evaluate.py --out reports/creative-evaluation.md
+(cd workspace && bash ../install.sh all --force)
 ```
