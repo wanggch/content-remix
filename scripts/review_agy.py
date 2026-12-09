@@ -9,7 +9,26 @@ import subprocess
 import tempfile
 from datetime import datetime, timezone
 
-MODEL = 'gemini-4-hydrogen-high'
+MODEL = 'gemini-4-hydrogen-high'  # 默认值；可用环境变量或工作区配置覆盖
+MODEL_ENV = 'CONTENT_REMIX_REVIEW_MODEL'
+
+
+def resolve_model(workspace):
+    """优先级：环境变量 > 工作区 .content-remix/config.json 的 review_model > 默认值。"""
+    value = os.environ.get(MODEL_ENV, '').strip()
+    if value:
+        return value
+    config = Path(workspace) / '.content-remix/config.json'
+    if config.is_file():
+        data = json.loads(config.read_text(encoding='utf-8'))
+        value = data.get('review_model') if isinstance(data, dict) else None
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return MODEL
+
+
+def record_path(target, stage):
+    return Path(target) / '记录' / ('标题独立复核.json' if stage == 'titles' else '提示词独立复核.json')
 
 
 def build_input(workspace, target, stage):
@@ -44,16 +63,17 @@ def build_input(workspace, target, stage):
 
 def run_review(workspace, target, stage, timeout=240, executable='agy'):
     workspace, target = Path(workspace).resolve(), Path(target).resolve()
-    out = target / '记录' / ('标题独立复核.json' if stage == 'titles' else '提示词独立复核.json')
+    out = record_path(target, stage)
     report = out.with_suffix('.md')
     record = {'stage': stage, 'requested_model': MODEL, 'actual_model': '未由CLI元数据核实',
               'started_at': datetime.now(timezone.utc).isoformat(), 'status': 'failed'}
     try:
+        model = record['requested_model'] = resolve_model(workspace)
         prompt, hashes = build_input(workspace, target, stage)
         record['input_sha256'] = hashes
         # No project cwd, no continuation, no permission bypass. Plan is not an OS sandbox.
         with tempfile.TemporaryDirectory(prefix='agy-review-') as temp:
-            cmd = [executable, '--model', MODEL, '--effort', 'high', '--mode', 'plan',
+            cmd = [executable, '--model', model, '--effort', 'high', '--mode', 'plan',
                    '--output-format', 'text',
                    '--print-timeout', f'{timeout}s', '--print', prompt]
             proc = subprocess.Popen(cmd, cwd=temp, stdin=subprocess.DEVNULL,
@@ -73,7 +93,7 @@ def run_review(workspace, target, stage, timeout=240, executable='agy'):
             raise RuntimeError('审查期间输入变化，结果过期，需重新审查')
         record.update(status='review_returned', disposition='待主创逐项处理，不代表通过')
         report.parent.mkdir(parents=True, exist_ok=True)
-        report.write_text('# agy独立复核（待处理）\n\n请求模型：' + MODEL +
+        report.write_text('# agy独立复核（待处理）\n\n请求模型：' + model +
                           '；实际后端模型未核实。\n\n' + stdout, encoding='utf-8')
     except (OSError, ValueError, RuntimeError) as exc:
         record['error'] = str(exc)
@@ -84,15 +104,42 @@ def run_review(workspace, target, stage, timeout=240, executable='agy'):
     return record
 
 
+def acknowledge(workspace, target, stage, reason):
+    """登记复核之后的修改：不伪造复核，只声明终稿未再次外部复核及原因。"""
+    workspace, target = Path(workspace).resolve(), Path(target).resolve()
+    out = record_path(target, stage)
+    record = json.loads(out.read_text(encoding='utf-8'))
+    if not isinstance(record, dict) or record.get('status') != 'review_returned':
+        raise ValueError('没有拿到有效的复核结果，不能登记复核后修改；请先完成复核')
+    if not reason.strip():
+        raise ValueError('必须说明复核后改了什么、为什么不再复核')
+    _, hashes = build_input(workspace, target, stage)
+    if hashes == record.get('input_sha256'):
+        raise ValueError('当前输入与复核时一致，无需登记')
+    record.setdefault('acknowledged', []).append(
+        {'at': datetime.now(timezone.utc).isoformat(), 'reason': reason.strip(), 'input_sha256': hashes})
+    out.write_text(json.dumps(record, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    return record
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--workspace', required=True)
     parser.add_argument('--target', required=True, help='标题阶段传对标目录；提示词阶段传文章目录')
     parser.add_argument('--stage', choices=['titles', 'prompt'], required=True)
     parser.add_argument('--timeout', type=int, default=240)
+    parser.add_argument('--ack', metavar='REASON', help='不发起复核，只登记复核之后的修改及不再复核的原因')
     args = parser.parse_args()
     if args.timeout <= 0:
         parser.error('timeout必须大于0')
+    if args.ack is not None:
+        try:
+            acknowledge(args.workspace, args.target, args.stage, args.ack)
+        except (OSError, ValueError) as exc:
+            print(f'登记失败：{exc}')
+            return 1
+        print('已登记复核后修改；终稿仍不能宣称已独立复核')
+        return 0
     result = run_review(args.workspace, args.target, args.stage, args.timeout)
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0 if result['status'] == 'review_returned' else 1

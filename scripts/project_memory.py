@@ -11,6 +11,7 @@ from pathlib import Path
 
 from build_prompt import load_project
 from publish_data import summary as publish_summary
+import post_state
 
 MEMORY_DIR = ".content-remix"
 
@@ -95,6 +96,9 @@ def sync(workspace: Path) -> dict:
         }
         if ref_label:
             topic_item["reference"] = ref_label
+        state = post_state.load(project)
+        if state:
+            topic_item["stage"] = state["stage"]
         published = publish_summary(project)
         if published:
             # 仅为用户报告的最近一次数据，不代表作品质量或可归因的效果。
@@ -104,10 +108,64 @@ def sync(workspace: Path) -> dict:
     entries = preferences(workspace)
     history = {"schema_version": 1, "topics": topics}
     save_json(workspace / MEMORY_DIR / "topic-history.json", history)
+    sync_title_libraries(workspace)
     preference_path = workspace / MEMORY_DIR / "preferences.json"
     if not preference_path.exists():
         save_json(preference_path, {"schema_version": 1, "entries": entries})
     return history
+
+
+def title_links(workspace: Path) -> dict[Path, dict[str, list[Path]]]:
+    """按 对标引用.json 的 title_id 收集：{对标目录: {标题ID: [文章目录]}}。"""
+    from project_paths import POSTS
+    links: dict[Path, dict[str, list[Path]]] = {}
+    for project in sorted(p for p in (workspace / POSTS).glob("*") if p.is_dir()):
+        ref_file = project / "创作资料/对标引用.json"
+        if not ref_file.is_file():
+            continue
+        ref = json.loads(ref_file.read_text(encoding="utf-8"))
+        if isinstance(ref, dict) and isinstance(ref.get("title_id"), str) and isinstance(ref.get("reference_path"), str):
+            target = (project / ref["reference_path"]).resolve()
+            links.setdefault(target, {}).setdefault(ref["title_id"].strip(), []).append(project)
+    return links
+
+
+def sync_title_libraries(workspace: Path) -> list[Path]:
+    """只改写标题库表格的“状态”“已关联文章目录”两列；其他内容不动。"""
+    from project_paths import REFS
+    workspace = workspace.resolve()
+    links = title_links(workspace)
+    changed = []
+    for ref in sorted(p for p in (workspace / REFS).glob("*") if p.is_dir()):
+        path = ref / "标题方案.md"
+        if not path.is_file():
+            continue
+        lines = path.read_text(encoding="utf-8").split("\n")
+        status_col = link_col = None
+        for i, line in enumerate(lines):
+            cells = line.split("|")
+            if line.lstrip().startswith("| ID") and "状态" in line and "已关联文章目录" in line:
+                names = [c.strip() for c in cells]
+                status_col, link_col = names.index("状态"), names.index("已关联文章目录")
+                continue
+            match = re.match(r"^\|\s*(T\d+)\s*\|", line)
+            if status_col is None or not match or len(cells) <= max(status_col, link_col):
+                continue
+            projects = links.get(ref.resolve(), {}).get(match.group(1), [])
+            if projects:
+                status = "；".join(dict.fromkeys(post_state.label(p) for p in projects))
+                link = "、".join(f"{p.relative_to(workspace)}/" for p in projects)
+            elif "posts/" in cells[link_col]:
+                status, link = "待选", "—"  # 关联文章已删除
+            else:
+                continue  # 未关联的行保留人工填写的状态
+            cells[status_col], cells[link_col] = f" {status} ", f" {link} "
+            lines[i] = "|".join(cells)
+        text = "\n".join(lines)
+        if text != path.read_text(encoding="utf-8"):
+            path.write_text(text, encoding="utf-8")
+            changed.append(path)
+    return changed
 
 
 def record_preference(workspace: Path, *, kind: str, key: str, value: str, evidence: str, scope: str) -> None:

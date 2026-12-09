@@ -10,6 +10,7 @@ import tempfile
 from datetime import datetime
 from pathlib import Path
 
+import post_state
 from project_paths import POSTS, REFS
 
 POST_FILE = Path('记录/发布数据.json')
@@ -215,6 +216,10 @@ def main() -> int:
                 datetime.fromisoformat(args.published_at)
             path = target / POST_FILE
             add_snapshot(path, snapshot, fields=fields)
+            state = post_state.load(target)
+            if state and state['stage'] != 'published':
+                post_state.advance(target, 'published')
+                print(f'状态已更新为已发布：{target / post_state.STATE_FILE}')
         else:
             path = target / REFERENCE_FILE
             add_snapshot(path, snapshot)

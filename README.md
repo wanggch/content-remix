@@ -44,8 +44,8 @@ bash ../install.sh all --force
     │   ├── 大纲.md
     │   ├── cards.json
     │   ├── 对标引用.json       # reference_path 指向 ../../refs/对标主题
-    │   ├── 选题承接.md
-    │   ├── 选题与分镜.md
+    │   ├── 状态.json           # 两道确认的证据与当前阶段
+    │   ├── 选题与分镜.md       # 含选题承接
     │   └── 创作约束.md
     └── 记录/
         ├── 审核.md
@@ -61,6 +61,21 @@ bash ../install.sh all --force
 ## 独立标题策划
 
 按`references/title-strategy.md`执行两道确认：先交标题库并等待选定；标题确认后新建文章并交`创作资料/大纲.md`，等待大纲确认；然后才创作正文、分镜和提示词。正文后只复核标题兑现，不擅自换已确认标题。再次选择库中标题可新建另一篇，不覆盖旧稿。标题不设20字硬限制，不以条数判爱情或保证效果。
+
+## 确认关卡与文章状态
+
+每篇的确认证据和阶段记录在 `创作资料/状态.json`，阶段只前进：大纲待确认 → 大纲已确认，创作中 → 提示词已交付 → 已发布。
+
+```bash
+python3 scripts/post_state.py confirm --project "$PROJECT" --gate title --evidence '用户原话“T05”'
+python3 scripts/post_state.py confirm --project "$PROJECT" --gate outline --evidence '用户原话“确认”'
+python3 scripts/post_state.py advance --project "$PROJECT" --to prompt_delivered
+python3 scripts/post_state.py show --workspace "$WORKSPACE"
+```
+
+- `quality_check.py` 发现已有 `创作提示词.md` 却没有大纲确认记录时判为 FAIL；没有状态文件的旧作品只给提示。
+- 已发布作品的提示词是历史交付物，与当前编译结果不一致时只给 WARN，不要求重新编译。
+- `publish_data.py record` 会把有状态文件的文章标为已发布；`project_memory.py sync` 会按状态改写标题库的“状态”“已关联文章目录”两列。
 
 ## 账号定位入口
 
@@ -104,6 +119,8 @@ python3 scripts/build_prompt.py --project "$PROJECT"
 python3 scripts/review_agy.py --workspace "$WORKSPACE" --target "$REFERENCE" --stage titles
 python3 scripts/review_agy.py --workspace "$WORKSPACE" --target "$PROJECT" --stage prompt
 ```
+
+复核模型默认 `gemini-4-hydrogen-high`，可用环境变量 `CONTENT_REMIX_REVIEW_MODEL` 或工作区 `.content-remix/config.json` 的 `review_model` 覆盖。复核后只做了小改动、不再外审时，加 `--ack '改了什么、为什么不再复核'` 登记，过期警告会变成带原因的提示；登记不等于复核。
 
 报告与元数据写入目标目录`记录/`下的`标题独立复核.md/json`或`提示词独立复核.md/json`，并记录输入哈希；输入变化后原报告视为过期。复核只提供建议，不自动应用，`review_returned`不等于审核通过；调用失败如实记录，不能当作已复核。
 

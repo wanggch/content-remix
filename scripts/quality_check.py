@@ -11,6 +11,7 @@ from pathlib import Path
 
 from project_paths import IMAGES, POSTS, REFS, SOURCE, resolve, source_root
 from build_prompt import BATCH_PATH, CONTRACT_PATH, DIMENSIONS, load_project, render_batch, render_contract
+import post_state
 
 REQUIRED = [ "创作资料/选题与分镜.md",
             "发布文案.md", "记录/审核.md", "创作资料/cards.json", str(CONTRACT_PATH), str(BATCH_PATH)]
@@ -27,10 +28,38 @@ def png_dimensions(path: Path) -> tuple[int, int]:
     return width, height
 
 
+def hashes_match(root: Path, hashes: object) -> bool:
+    """复核记录中的输入哈希是否与当前文件一致；路径按工作区解析，旧路径按文件名回退到本篇。"""
+    if not isinstance(hashes, dict):
+        return False
+    workspace = root.parents[1] if len(root.parents) >= 2 and root.parent.name == POSTS.name else root.parent
+    for rel_path, expected_sha in hashes.items():
+        candidate = workspace / rel_path
+        if not candidate.is_file():
+            for suffix in ("创作资料/大纲.md", "创作资料/cards.json", "创作提示词.md"):
+                if rel_path.endswith(suffix):
+                    candidate = resolve(root, suffix)
+                    break
+        if candidate.is_file() and hashlib.sha256(candidate.read_text(encoding="utf-8").encode()).hexdigest() != expected_sha:
+            return False
+    return True
+
+
 def inspect(root: Path, *, check_images: bool = False) -> tuple[list[str], list[str], list[str]]:
     errors: list[str] = []
     warnings: list[str] = []
     info: list[str] = []
+    try:
+        state = post_state.load(root)
+        errors.extend(post_state.gate_errors(root, state))
+        if state:
+            info.append(f"状态：{post_state.STAGES[state['stage']]}" + ("（旧流程作品，无两道确认记录）" if state.get("legacy") else ""))
+        else:
+            info.append(f"未建立 {post_state.STATE_FILE}，无法核对确认关卡")
+    except (OSError, ValueError) as exc:
+        state = None
+        errors.append(f"{post_state.STATE_FILE} 不可用：{exc}")
+    published = bool(state) and state["stage"] == "published"
     for name in REQUIRED:
         path = resolve(root, name)
         if not path.is_file() or not path.stat().st_size:
@@ -53,7 +82,10 @@ def inspect(root: Path, *, check_images: bool = False) -> tuple[list[str], list[
         for relative, expected in [(BATCH_PATH, render_batch(data)), (CONTRACT_PATH, render_contract(data))]:
             try:
                 actual = resolve(root, relative).read_text(encoding="utf-8")
-                if actual != expected:
+                if actual != expected and published:
+                    # 已发布作品的提示词是历史交付物，不为通过检查而改写。
+                    warnings.append(f"{relative} 与当前编译结果不一致；已发布作品保留原交付版本，不再维护")
+                elif actual != expected:
                     errors.append(f"{relative} 与 cards.json 不一致；请重新运行 build_prompt.py")
             except (OSError, UnicodeError) as exc:
                 errors.append(f"{relative} 无法读取：{exc}")
@@ -79,24 +111,11 @@ def inspect(root: Path, *, check_images: bool = False) -> tuple[list[str], list[
             review = json.loads(review_record.read_text(encoding="utf-8"))
             if not isinstance(review, dict) or review.get("status") != "review_returned":
                 warnings.append("提示词独立复核未完成，不能视为已通过独立审查")
-            else:
-                hashes = review.get("input_sha256")
-                workspace = root.parents[1] if len(root.parents) >= 2 and root.parent.name == POSTS.name else root.parent
-                stale = False
-                if isinstance(hashes, dict):
-                    for rel_path, expected_sha in hashes.items():
-                        candidate = workspace / rel_path
-                        if not candidate.is_file():
-                            for suffix in ("创作资料/大纲.md", "创作资料/cards.json", "创作提示词.md"):
-                                if rel_path.endswith(suffix):
-                                    candidate = resolve(root, suffix)
-                                    break
-                        if candidate.is_file():
-                            actual_sha = hashlib.sha256(candidate.read_text(encoding="utf-8").encode()).hexdigest()
-                            if actual_sha != expected_sha:
-                                stale = True
-                                break
-                if stale:
+            elif not hashes_match(root, review.get("input_sha256")):
+                acks = [a for a in review.get("acknowledged", []) if isinstance(a, dict) and hashes_match(root, a.get("input_sha256"))]
+                if acks:
+                    info.append(f"复核后有已登记的修改，终稿未再次外部复核：{acks[-1].get('reason', '')}")
+                else:
                     warnings.append("提示词独立复核报告早于最新修改（输入哈希已变更），不得宣称终稿已经独立复核")
         except (OSError, ValueError):
             warnings.append("记录/提示词独立复核.json 格式无效")
