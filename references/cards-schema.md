@@ -1,10 +1,10 @@
 # cards.json：统一创作数据
 
-`schema_version: 2`。人物、画风、版式、逐图画面和准确文案在这里维护。`build_prompt.py` 生成 `创作资料/创作约束.md` 与一份 `创作提示词.md`；不创建逐图提示词文件。
+`schema_version: 2`。人物、画风、版式、逐图画面和准确文案都在这一个文件里维护。`build_prompt.py` 由它生成 `创作资料/创作约束.md` 和唯一的 `创作提示词.md`，逐图提示词不单独成文件。
 
-## 字段与示例
+## 示例
 
-以下为单卡数据形状示例，不可直接当作最终作品。图数以已确认大纲为准，不机械做成四张；画幅默认独立 3:4。分镜前可将 `cards` 置为空数组，用 `--contract-only` 生成约束；完整生成及交付检查要求非空数组。
+下面只演示单卡的数据形状，内容需按本篇重写。图数以已确认的大纲为准，画幅默认每张独立 3:4。
 
 ```json
 {
@@ -41,23 +41,68 @@
 }
 ```
 
-## 数据要求
+## 整篇字段
 
-- `content_structure`：`parallel` / `story` / `contrast` / `tutorial`，不能只靠卡片顺序猜结构。
-- `format_contract` 五项均需要 `source`、`target`、`evidence`。结构 source 使用上述枚举或 `unknown`，target 必须与 content_structure 一致；改变结构需写 `change_reason`，引用用户要求。其他维度的主动改动也记录原因，不能把换词当原创。
-- 素材缺失的维度用 `source: "unknown"`，evidence 说明缺失原因，target 写本次创作选择；不伪造原文观察。篇幅上下限是本次创作目标，无法观察时明确其为暂定目标。
-- `min_chars`、`max_chars` 是含标点与换行的单图完整文案字符数区间。超出仅提示复核，不强制删减长解释。用实际样本确定，避免所有题材套同一字数。
-- `scene_policy` 明确哪些要统一、哪些可变；并列卡不强制同一晚或同一房间。连续故事才要求因果与道具连续。对照需写明配对和相同条件，教程需写明步骤依赖。
-- `characters`、`style_guide`、`layout` 完整具体且自包含，不写“同上”“见本地文件”。文字排版写明位置、字号层级、字体风格、对比度和安全边距；style_guide 不重复人物、准确文案和整段版式。
-- 每张必须含连续整数 `index`、非空 `role`、`scene`、`caption`、`alt`。scene只描述当前画面；caption只保存完整准确入画文字。不保存 `image_prompt`。
-- 每张表达一个主要观点，保留完整解释与生活细节，不把解释压成标语。
-- 新作有多个文字区时使用 `text_regions` 数组，每项含 `kind`（heading/body/bubble）、`position`（明确位置与气泡说话者）、`text`（准确文字）。caption 必须严格等于各区text按数组顺序用一个换行拼接；编译器按行号输出分区，位置由position决定，不强制解释在底部。例：`[{"kind":"heading","position":"顶部","text":"观点标题"},{"kind":"body","position":"标题下方","text":"解释第一行\n解释第二行"},{"kind":"bubble","position":"下方漫画中妻子头顶，尾指妻子","text":"一句台词"}]`。在JSON文件中换行应转义为\\n。
-- 已有 `bubble_text`、`body_text` 仅表示旧版顶部气泡＋底部解释布局，caption为二者换行拼接；不能与text_regions混用。无需迁移已发布作品。单文字区可仅写caption与layout。
-- 可选 `cover`：`{"hook": "第1张中最能吸引点击的一段准确文字"}`。贴图文章第1张就是信息流封面，hook必须是第1张caption里的原文，不额外加字；编译时只在第1张追加封面可读性要求。未设置时提示词不变，检查只给INFO提醒。
-- 不留模板占位符，不嵌入代码块。脚本保留原始文案，不自行润色、缩句或替换标点。
+- `content_structure`：`parallel`／`story`／`contrast`／`tutorial` 四选一，显式写明，结构由它决定而非卡片顺序。
+- `scene_policy`：写明哪些要统一、哪些可以变化；各结构的连续性要求见 `chatgpt-prompt-template.md`。
+- `characters`、`style_guide`、`layout`：各自完整具体、可单独阅读，每处都写全，避免“同上”“见本地文件”。
+  - `layout` 写明文字位置、字号层级、字体风格、对比度和安全边距；
+  - `style_guide` 只写画风，人物、准确文案和整段版式各归其字段。
 
-## 输出
+## format_contract
 
-`build_prompt.py --contract-only` 只生成 `创作资料/创作约束.md`；完整编译再生成 `创作提示词.md`。文章目录结构见 `SKILL.md` 的「约定」。
+五个维度（`structure`、`text_layers`、`caption_length`、`tone`、`visual`）都要有 `source`、`target`、`evidence`。
 
-修改文案、人物或画面时先修改JSON，重新运行生成脚本。检查器将生成文件与当前数据完整比较；人为修改或未重新生成都会报告不一致。分镜说明与发布文案的语义一致性仍需审查。
+- **结构**：`structure.source` 取四种结构之一或 `unknown`；`target` 必须等于 `content_structure`。结构与对标不同时，写 `change_reason` 并引用用户的要求。
+- **其他维度的主动改动**：同样写 `change_reason`。原创体现在新的问题、场景和动作上，替换词语只算改写。
+- **素材缺失**：`source` 写 `unknown`，`evidence` 说明缺什么，`target` 写本次的创作选择。只记录真正观察到的东西。
+- **篇幅**：`min_chars`、`max_chars` 是单图完整文案的字符数区间，含标点和换行，按实际样本确定，不同题材各自定。无法观察时，写明这是暂定目标。超出区间只提示复核，长解释可以保留。
+
+分镜前可以把 `cards` 设为空数组，用 `--contract-only` 先生成约束；完整编译和交付检查要求 `cards` 非空。
+
+## 逐图字段
+
+每张都要有：连续整数 `index`，非空的 `role`、`scene`、`caption`、`alt`。
+
+- `scene` 只描述当前这张画面；`caption` 只存完整、准确的入画文字。
+- 提示词由脚本编译，卡片里不写 `image_prompt`。
+- 每张表达一个主要观点，保留完整解释与生活细节，解释写成完整的话，而非标语。
+
+### 文字区
+
+新作有多个文字区时，用 `text_regions` 数组，每项含：
+
+- `kind`：`heading`／`body`／`bubble`；
+- `position`：明确位置，气泡要写明说话者；
+- `text`：准确文字。
+
+`caption` 必须严格等于各区 `text` 按数组顺序用一个换行拼接。编译器按行号输出分区，位置由 `position` 决定，解释可以放在任何位置。示例：
+
+```json
+[
+  {"kind": "heading", "position": "顶部", "text": "观点标题"},
+  {"kind": "body", "position": "标题下方", "text": "解释第一行\n解释第二行"},
+  {"kind": "bubble", "position": "下方漫画中妻子头顶，尾指妻子", "text": "一句台词"}
+]
+```
+
+其他两种写法：
+
+- **旧版两区**：`bubble_text` + `body_text`，表示顶部气泡＋底部解释，`caption` 为二者换行拼接。只用于已有作品，无需迁移；同一张卡里不与 `text_regions` 混用。
+- **单文字区**：只写 `caption`，位置写在 `layout` 里。
+
+### 封面
+
+可选 `cover`：`{"hook": "第1张中最能吸引点击的一段准确文字"}`。
+
+贴图文章的第 1 张就是信息流封面。`hook` 必须是第 1 张 `caption` 里的原文，不额外加字；编译时只在第 1 张追加封面可读性要求。未设置时提示词不变，检查只给 INFO 提醒。
+
+### 文本约束
+
+字段里不留模板占位符，也不嵌入代码块分隔符。脚本原样使用文案，润色、缩句和标点都由主创在 JSON 里改定。
+
+## 生成与修改
+
+- `build_prompt.py --contract-only` 只生成 `创作资料/创作约束.md`；完整编译再生成 `创作提示词.md`。文章目录结构见 `SKILL.md` 的「约定」。
+- 修改文案、人物或画面时，先改 JSON，再重新运行生成脚本。检查器会把生成文件与当前数据完整比对，手工改过或忘记重新生成都会报告不一致。
+- 分镜说明、发布文案与 `cards.json` 的语义是否一致，仍需人工审查。

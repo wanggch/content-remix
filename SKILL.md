@@ -18,7 +18,7 @@ description: 拆解微信公众号对标，按原标题公式演变10个不同�
 
 ## 1. 读取定位与对标
 
-读 `$WORKSPACE/.content-remix/account-profile.md`、`references/workspace-memory.md`（偏好、历史选题、暂用画风、定位核对）、`references/creative-evaluation.md`，然后取上下文：
+读 `$WORKSPACE/.content-remix/account-profile.md`、`references/workspace-memory.md`（偏好、历史选题、暂用画风、定位核对），按需读 `references/case-library.md` 中的相关真实案例，然后取上下文：
 
 ```bash
 python3 "$SKILL_DIR/scripts/project_memory.py" context --workspace "$WORKSPACE" --query '本次主题'

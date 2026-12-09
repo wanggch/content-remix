@@ -32,4 +32,4 @@ python3 "$SKILL_DIR/scripts/project_memory.py" sync --workspace "$WORKSPACE"
 
 - 记录后运行 `sync`，最近数据会进入历史索引，`context` 的 `recent_performance` 可供下次选题参考。
 - 汇总只并列展示同一观察窗口的数据。样本少、时点不同、曝光与粉丝基数未知时，差异只作参考，不归因于标题、内容或画风，也不据此自动调整偏好。
-- 用户对作品的反馈（原话、认可范围、对应文件）按 `creative-evaluation.md` 的真实案例库记录。
+- 用户对作品的反馈（原话、认可范围、对应文件）按 `case-library.md` 记录。

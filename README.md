@@ -163,12 +163,13 @@ python3 scripts/publish_data.py report --workspace "$WORKSPACE" --out reports/�
 | [`references/benchmark-review.md`](references/benchmark-review.md) | 代理 | 交付前七项对标语义复核 |
 | [`references/qa-checklist.md`](references/qa-checklist.md) | 代理 | 交付前检查与可选图片审核 |
 | [`references/independent-review.md`](references/independent-review.md) | 代理 | agy 独立复核规则 |
-| [`references/creative-evaluation.md`](references/creative-evaluation.md) | 代理 | 创作质量评估与回归案例的定位 |
+| [`references/case-library.md`](references/case-library.md) | 代理 | 真实案例库：何时读写、模板、认可范围 |
 | [`references/workspace-memory.md`](references/workspace-memory.md) | 代理 | 工作区偏好、历史选题、暂用画风与定位核对 |
 | [`references/publish-data.md`](references/publish-data.md) | 代理 | 发布数据的提醒、记录与汇总 |
 | [`references/style-profile-template.md`](references/style-profile-template.md) | 代理 | 账号创作规律档案模板 |
 | [`docs/workflow.md`](docs/workflow.md) | 维护者 | 流程图 |
 | [`docs/conventions.md`](docs/conventions.md) | 维护者 | 目录、代码、文档、测试与提交规范 |
+| [`docs/evaluation.md`](docs/evaluation.md) | 维护者 | 修改 Skill 后的质量评估：回归案例、语义审查、迭代验收 |
 | [`docs/iteration-plan.md`](docs/iteration-plan.md) | 维护者 | 迭代方案与进度 |
 
 ## 开发

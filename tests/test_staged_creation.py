@@ -20,4 +20,4 @@ class StagedCreationRulesTest(unittest.TestCase):
         self.assertIn("未选项保留", text)
         self.assertIn("关联列表", (ROOT / "SKILL.md").read_text())
         self.assertIn("不能继续大纲", text)
-        self.assertIn("不默认新增3个发布标题候选", text)
+        self.assertIn("正文写完只复核兑现", text)
