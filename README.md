@@ -1,163 +1,184 @@
 # content-remix
 
-公众号贴图原创创作：读取素材与偏好，独立创作文案和场景，复用当前暂用视觉风格，编译一份完整多图提示词，由用户复制到ChatGPT网页端手动生成整组图片，提示词交付后结束，不要求回传图片、不默认进行图片审核。不自动调用生图接口。
+公众号原创创作 Skill：读取对标文章和账号定位，按原标题公式演变 10 个不同主题，经「标题确认 → 大纲确认」两道关卡后，产出发布文案和一份整组图片提示词。图片由用户复制提示词到 ChatGPT 网页端手动生成，Skill 不调用任何生图接口。
 
-## 功能清单
+本文件面向使用者和维护者，说明怎么装、仓库里有什么、常用命令。**创作规则只写在 [`SKILL.md`](SKILL.md) 和 [`references/`](references/) 里**，这里不重复。
 
-- **对标采集与拆解**：读取公众号链接或本地素材，分析标题、正文和配图。贴图和长文都能采集；长文会保留小标题、列表、引用、代码块与图片位置。长文目前只支持采集，创作流程仅覆盖贴图。
-- **选题与标题库**：从一个对标衍生 10 个不同主题，存档供多篇文章复用。
-- **分阶段创作**：确认标题后出大纲，确认大纲后写发布文案和逐图分镜。
-- **定位与画风复用**：参考账号定位、历史偏好和当前画风。
-- **agy 独立复核**：标题库和完整提示词交付前各请 agy 独立审查一次，记录处置。
-- **发布数据闭环**：按 24h/72h/7d 记录各篇和对标的后台数据，汇总成并列对比表，选题时可参考；只记事实，不归因。
-- **提示词编译与检查**：检查文案、分镜和提示词，交付整组配图提示词；不自动生图或发布，图片审核按需进行。
+## 功能概览
 
-## 安装与依赖
+| 能力 | 说明 | 主要入口 |
+|---|---|---|
+| 对标采集与拆解 | 读取公众号链接、本地 HTML、文本或截图；长文保留小标题、列表、引用、代码块和图片位置 | `scripts/ingest.py` |
+| 选题与标题库 | 一个对标演变 10 个主题，存成可复用的标题库，可衍生多篇文章 | `references/title-strategy.md` |
+| 分阶段创作 | 确认标题后出大纲，确认大纲后写文案、分镜和提示词 | `scripts/post_state.py` |
+| 定位与画风复用 | 读取账号定位、历史偏好和暂用画风 | `scripts/project_memory.py`、`scripts/apply_style.py` |
+| 提示词编译与检查 | 由 `cards.json` 编译创作约束和整组提示词，并检查完整性与确认关卡 | `scripts/build_prompt.py`、`scripts/quality_check.py` |
+| agy 独立复核 | 标题库和完整提示词交付前各复核一次，只记录建议 | `scripts/review_agy.py` |
+| 发布数据闭环 | 按 24h / 72h / 7d 记录各篇和对标数据，汇总成并列对比表，不做归因 | `scripts/publish_data.py` |
 
-Skill 安装到创作工作区（以仓库内的 `workspace/` 为例），不在源码仓根目录安装：
+当前范围：贴图文章支持全流程；长文只支持采集，创作流程待开发（见 [`docs/iteration-plan.md`](docs/iteration-plan.md) 的 L1）。
+
+## 快速开始
+
+环境要求：
+
+- Python 3.10 及以上，只用标准库，无需安装依赖。
+- 需要独立复核时，本机已安装并登录 `agy`。
+
+Skill 安装到**创作工作区**，不装在源码仓根目录。以仓库内的 `workspace/` 为例：
 
 ```bash
 cd workspace
-bash ../install.sh all --force
+bash ../install.sh all --force     # 安装到 .claude/skills/ 和 .agents/skills/（Codex 与 agy 共用）
 ```
 
-安装副本位于工作区`.agents/skills/content-remix`（Codex与agy共用）和`.claude/skills/content-remix`。可用`bash install.sh agy --force`仅安装共享副本；`all`只安装共享目录一次，不创建`.agent/`，不写全局目录。修改源码后在工作区重新执行安装，重新开会话加载。个人作品、偏好和风格不打包进安装副本。脚本只依赖 Python 3 标准库，无需额外安装依赖；独立复核需本机已安装并登录`agy`。
+- `install.sh` 的模式：`all`（默认）、`claude`、`codex`、`agy`。不加 `--force` 时已存在的副本会跳过。
+- 只复制运行所需文件（`SKILL.md`、`README.md`、`scripts/`、`references/`、`evals/`），不写全局目录，不带个人数据。
+- 改完源码后在工作区重新安装，并新开会话加载。
 
-## 仓库与工作区结构
+## 仓库结构
 
-本仓库仅维护可复用的 Skill 源码（`SKILL.md`、`scripts/`、`references/`、`evals/`、`tests/`、`docs/`、`install.sh`）；个人账号定位、对标素材与文章保存在独立工作区（如本地暂存的 `workspace/`，已列入 `.gitignore`，不随 Skill 分发）。一个账号一个工作区：宝妈贴图账号用 `workspace/`，长文账号用 `workspace-longform/`（同样已忽略）。流程图见 [docs/workflow.md](docs/workflow.md)，文件与目录规范见 [docs/conventions.md](docs/conventions.md)。
+本仓库只维护可复用的 Skill 源码；个人账号、对标与文章放在工作区（已被 `.gitignore` 忽略）。
 
-工作区目录结构：
+```text
+content-remix/
+├── SKILL.md            # Skill 入口：代理执行的主流程（运行时规则的唯一来源）
+├── README.md           # 本文件：安装、结构、命令速查
+├── install.sh          # 安装到工作区
+├── pyproject.toml      # 仅开发工具配置（ruff），不是运行依赖
+├── requirements.txt    # 说明无第三方依赖
+├── scripts/            # 命令行脚本，见下方「命令速查」
+├── references/         # 代理执行时按需读取的规则与模板
+├── evals/              # 回归案例：cases.json 供脚本使用，*.md 为语义复核正反例
+├── tests/              # 离线单元测试（unittest）
+├── docs/               # 维护者文档：流程图、规范、迭代计划
+├── workspace/          # 宝妈贴图账号工作区（本地，不提交）
+└── workspace-longform/ # 长文账号工作区（本地，不提交）
+```
+
+### 工作区结构
+
+一个账号一个工作区，互不共用定位、偏好与历史选题。
 
 ```text
 <workspace>/
-├── .content-remix/             # 账号定位、偏好、暂用画风、历史选题与真实案例
-├── refs/对标主题/
-│   ├── raw/                    # 原网页、正文与图片（original.html / source.json / source.md / images/）
+├── .content-remix/          # 账号定位、偏好、暂用画风、历史选题索引、复核模型配置
+├── refs/<对标主题>/
+│   ├── raw/                 # 原网页、正文与图片（original.html / source.json / source.md / images/）
 │   ├── 对标分析.md
-│   └── 标题方案.md
-└── posts/日期-主题/
-    ├── 图片/01.png…            # 可选
+│   ├── 标题方案.md          # 标题库；“状态”“已关联文章目录”两列由 sync 自动维护
+│   └── 记录/                # 标题独立复核、对标数据
+└── posts/<YYYYMMDD-主题>/
     ├── 发布文案.md
-    ├── 创作提示词.md
+    ├── 创作提示词.md        # 由 cards.json 编译，不手改
     ├── 创作资料/
     │   ├── 大纲.md
-    │   ├── cards.json
-    │   ├── 对标引用.json       # reference_path 指向 ../../refs/对标主题
-    │   ├── 状态.json           # 两道确认的证据与当前阶段
-    │   ├── 选题与分镜.md       # 含选题承接
-    │   └── 创作约束.md
-    └── 记录/
-        ├── 审核.md
-        └── 发布数据.json       # publish_data.py 追加的数据快照
+    │   ├── cards.json       # 准确文案、人物、场景的唯一内容源
+    │   ├── 对标引用.json    # reference_path 指向 ../../refs/<对标主题>
+    │   ├── 状态.json        # 两道确认的证据与当前阶段
+    │   ├── 选题与分镜.md
+    │   └── 创作约束.md      # 由 cards.json 编译，不手改
+    ├── 记录/                # 审核.md、提示词独立复核、发布数据.json
+    └── 图片/                # 可选
 ```
 
-只支持此目录，不兼容旧路径。当前内容源是`创作资料/cards.json`。过程文件在`.tmp/`，采用成品并更新记录后直接删除，不归档或默认保存版本快照。
+目录与命名规范见 [`docs/conventions.md`](docs/conventions.md)。
 
-## 默认选题原则
+## 创作流程
 
-从一个对标演变10个不同主题，按原标题公式拟标题，将原素材、原文拆解和标题方案统一保存于`refs/对标主题/`（原始抓取文件位于`raw/`），与原创文章分离。每篇用`创作资料/对标引用.json`引用共享资料（schema_version: 1，reference_path相对文章根目录），不再复制素材。既不做同题换皮，也不变成只有赛道关联的泛题。记录原文机制、主题区别及稳定ID；未选标题长期保留，同一对标可以关联多篇独立文章。
+```text
+读取定位与对标 → 演变 10 个主题并存标题库 → 【等待标题确认】
+→ 新建文章、写大纲 → 【等待大纲确认】
+→ 写 cards.json → 语义复核与编译 → agy 复核 → 交付提示词 → 发布后回报数据
+```
 
-## 独立标题策划
+流程图见 [`docs/workflow.md`](docs/workflow.md)，每一步的具体规则见 [`SKILL.md`](SKILL.md)。
 
-按`references/title-strategy.md`执行两道确认：先交标题库并等待选定；标题确认后新建文章并交`创作资料/大纲.md`，等待大纲确认；然后才创作正文、分镜和提示词。正文后只复核标题兑现，不擅自换已确认标题。再次选择库中标题可新建另一篇，不覆盖旧稿。标题不设20字硬限制，不以条数判爱情或保证效果。
+## 命令速查
 
-## 确认关卡与文章状态
+约定：`$WORKSPACE` 为工作区，`$REFERENCE` 为对标目录 `$WORKSPACE/refs/<对标主题>`，`$PROJECT` 为文章目录 `$WORKSPACE/posts/<日期-主题>`。所有脚本 `--help` 可看完整参数。
 
-每篇的确认证据和阶段记录在 `创作资料/状态.json`，阶段只前进：大纲待确认 → 大纲已确认，创作中 → 提示词已交付 → 已发布。
+| 脚本 | 子命令 / 主要参数 | 作用 |
+|---|---|---|
+| `ingest.py` | `--url` / `--html` / `--text` / `--screenshots`，`--out $REFERENCE` | 采集对标，只写入 `raw/` |
+| `project_memory.py` | `context` / `sync` / `preference` | 读取创作上下文；重建历史索引并同步标题库；记录偏好 |
+| `post_state.py` | `confirm` / `advance` / `show` | 记录确认证据，推进阶段（只进不退），列出全部文章状态 |
+| `apply_style.py` | `--project --profile [--include-layout]` | 把暂用画风复制进 `cards.json` |
+| `build_prompt.py` | `--project [--contract-only]` | 编译 `创作约束.md` 和 `创作提示词.md` |
+| `quality_check.py` | `--project` / `--workspace`，`[--check-images]` | 检查单篇或整个工作区 |
+| `review_agy.py` | `--stage titles\|prompt`，`[--ack 原因]` | agy 独立复核；或登记复核后的小改动 |
+| `publish_data.py` | `record` / `benchmark` / `report` | 记录文章、对标数据；生成汇总表 |
+| `evaluate.py` | `[--out]` | 运行合成回归案例（开发用） |
+
+常用命令：
 
 ```bash
+# 采集对标
+python3 scripts/ingest.py --url 'https://mp.weixin.qq.com/s/...' --out "$REFERENCE"
+
+# 确认关卡与状态
 python3 scripts/post_state.py confirm --project "$PROJECT" --gate title --evidence '用户原话“T05”'
 python3 scripts/post_state.py confirm --project "$PROJECT" --gate outline --evidence '用户原话“确认”'
 python3 scripts/post_state.py advance --project "$PROJECT" --to prompt_delivered
 python3 scripts/post_state.py show --workspace "$WORKSPACE"
-```
 
-- `quality_check.py` 发现已有 `创作提示词.md` 却没有大纲确认记录时判为 FAIL；没有状态文件的旧作品只给提示。
-- 已发布作品的提示词是历史交付物，与当前编译结果不一致时只给 WARN，不要求重新编译。
-- `publish_data.py record` 会把有状态文件的文章标为已发布；`project_memory.py sync` 会按状态改写标题库的“状态”“已关联文章目录”两列。
-
-## 账号定位入口
-
-工作区`.content-remix/account-profile.md`统一记录受众、内容价值、对标与标题原则、暂用视觉、交付边界及未知项。每次创作前必读；`project_memory.py context`返回全文与available/missing/empty状态。选题前、交付前各完成一次定位核对；标题和大纲需用户确认，普通内部复核不增加额外关卡。不得从正文代词直接推断受众，或从宝妈身份强加育儿叙事。
-
-定位档案只属于当前工作区，不打包进Skill。偏好历史保留，标记`status: superseded`的过时条目不再进入有效上下文；跨key冲突依据明确指令处理，不自动删除证据。
-
-## 当前风格与记忆
-
-工作区`.content-remix/styles/current.json`保存暂用视觉配置和认可证据，角色、主题和台词不写入风格配置。新项目可显式复制style_guide/layout：
-
-```bash
-python3 scripts/apply_style.py --project "$PROJECT" --profile "$WORKSPACE/.content-remix/styles/current.json"
-```
-
-复制后由项目JSON独立维护，修改全局配置不会覆盖既有作品。用户本次要求优先。偏好与案例在`.content-remix/`，认可仅适用于明确范围，暂用不等于永久偏好。
-
-## 完整提示词与整组生成
-
-以下命令中，`$WORKSPACE`为工作区，`$REFERENCE`为对标目录`$WORKSPACE/refs/对标主题`，`$PROJECT`为文章目录`$WORKSPACE/posts/日期-主题`。
-
-```bash
-# 采集对标，写入 $REFERENCE/raw/（只写 raw/，不创建文章目录）
-python3 scripts/ingest.py --url 'https://mp.weixin.qq.com/s/...' --out "$REFERENCE"
-# 标题、大纲确认后，由代理写入 cards.json，然后：
-python3 scripts/build_prompt.py --project "$PROJECT" --contract-only
+# 编译与检查
+python3 scripts/build_prompt.py --project "$PROJECT" --contract-only   # 分镜前，cards 可为空
 python3 scripts/build_prompt.py --project "$PROJECT"
-```
+python3 scripts/quality_check.py --project "$PROJECT"
+python3 scripts/quality_check.py --workspace "$WORKSPACE"
+python3 scripts/project_memory.py sync --workspace "$WORKSPACE"
 
-将`创作提示词.md`完整代码块一次提交给ChatGPT，包括全组设定和每张准确文案。不先试首张、不逐张确认、不逐张生成。网页端输出数量受模型与界面限制，不把提示词交付声称为实际图片完成；不自动补图或拆拼图，也不默认要求回传检查。
-
-当前交付止于完整提示词。由用户在ChatGPT网页端手动生成，不调用生图API或宿主生图工具。
-
-无需配置API即可编译提示词。提示词交付即完成任务，不把回传或图片审核作为后续待办。默认检查仅针对选题、文案、分镜和提示词；只有用户另行明确请求时才检查图片。已有生成记录仅作为历史事实保留，新提示词项目不要求生成记录。
-
-## agy独立复核
-
-默认两次：10个标题保存后、交用户选择前；完整提示词编译并内部检查后、交付前。规则见`references/independent-review.md`。
-
-```bash
+# 独立复核
 python3 scripts/review_agy.py --workspace "$WORKSPACE" --target "$REFERENCE" --stage titles
 python3 scripts/review_agy.py --workspace "$WORKSPACE" --target "$PROJECT" --stage prompt
-```
+python3 scripts/review_agy.py --workspace "$WORKSPACE" --target "$PROJECT" --stage prompt --ack '改了什么、为什么不再复核'
 
-复核模型默认 `gemini-4-hydrogen-high`，可用环境变量 `CONTENT_REMIX_REVIEW_MODEL` 或工作区 `.content-remix/config.json` 的 `review_model` 覆盖。复核后只做了小改动、不再外审时，加 `--ack '改了什么、为什么不再复核'` 登记，过期警告会变成带原因的提示；登记不等于复核。
-
-报告与元数据写入目标目录`记录/`下的`标题独立复核.md/json`或`提示词独立复核.md/json`，并记录输入哈希；输入变化后原报告视为过期。复核只提供建议，不自动应用，`review_returned`不等于审核通过；调用失败如实记录，不能当作已复核。
-
-## 发布数据
-
-发布后 24 小时、72 小时、7 天各记录一次。只记用户实际报告的指标，缺的不补 0；时点不明就不写 `--window`。可用指标：`--exposure`（曝光）、`--reads`、`--likes`、`--wows`（在看）、`--shares`、`--favorites`、`--comments`、`--follows`（新增关注）。
-
-```bash
+# 发布数据（只记用户报告的指标，缺的不补 0）
 python3 scripts/publish_data.py record --workspace "$WORKSPACE" --target "$PROJECT" --window 24h --reads 64 --likes 1 --note '用户原话'
 python3 scripts/publish_data.py benchmark --workspace "$WORKSPACE" --target "$REFERENCE" --reads 12000 --note '对标页面显示'
 python3 scripts/publish_data.py report --workspace "$WORKSPACE" --out reports/发布数据.md
 ```
 
-数据存于文章的 `记录/发布数据.json` 和对标的 `记录/对标数据.json`，快照只追加不覆盖。`report` 按同一观察窗口并列各篇数据，并按对标、结构分组；`project_memory.py sync` 会把最近数据写进历史索引。
+### 配置项
 
-第 1 张图同时是信息流封面。在 `cards.json` 写 `cover.hook`（取第 1 张准确文字中的一段），编译时会要求这段文字在缩略图下仍然醒目。
+| 配置 | 位置 | 说明 |
+|---|---|---|
+| 复核模型 | 环境变量 `CONTENT_REMIX_REVIEW_MODEL` > 工作区 `.content-remix/config.json` 的 `review_model` > 默认 `gemini-4-hydrogen-high` | 实际请求的模型写入复核记录 |
+| 发布数据指标 | `--exposure` `--reads` `--likes` `--wows` `--shares` `--favorites` `--comments` `--follows` | 分别为曝光、阅读、点赞、在看、分享、收藏、留言、新增关注 |
 
-## 检查与验证
+### 退出码
 
-默认只做文本策划和提示词编译检查，不要求实际图片。以下视觉分级仅供用户以后明确请求图片审核时使用，不属于默认交付条件。
+所有脚本统一：`0` 成功；`1` 检查未通过（如 `quality_check.py` 有 FAIL、复核未返回）；`2` 输入或数据错误。错误信息输出到 stderr。
 
-- **阻断问题**：缺图、拼图、错字漏字、文件损坏、核心图文矛盾。
-- **可接受偏差**：轻微字形、发型或版式变化，须说明证据，由用户决定。
-- **尚未验证**：手机实机阅读、素材缺失或发布效果，不能冒充通过。
+## 文档索引
 
-程序检查不替代语义或视觉判断；默认提示词检查完成即交付，不要求看图、回传，不自动发布或修图。只有明确请求图片审核时，才根据实际图片给出审核结论。
+| 文件 | 读者 | 内容 |
+|---|---|---|
+| [`SKILL.md`](SKILL.md) | 代理 | 主流程与每一步要读的规则 |
+| [`references/analysis-rubric.md`](references/analysis-rubric.md) | 代理 | 对标拆解规则，`对标分析.md` 的结构 |
+| [`references/title-strategy.md`](references/title-strategy.md) | 代理 | 10 个演变标题与两道确认 |
+| [`references/cards-schema.md`](references/cards-schema.md) | 代理 | `cards.json` 字段说明 |
+| [`references/chatgpt-prompt-template.md`](references/chatgpt-prompt-template.md) | 代理 | 四种内容结构的提示词规则 |
+| [`references/benchmark-review.md`](references/benchmark-review.md) | 代理 | 交付前七项对标语义复核 |
+| [`references/qa-checklist.md`](references/qa-checklist.md) | 代理 | 交付前检查与可选图片审核 |
+| [`references/independent-review.md`](references/independent-review.md) | 代理 | agy 独立复核规则 |
+| [`references/creative-evaluation.md`](references/creative-evaluation.md) | 代理 | 创作质量评估与回归案例的定位 |
+| [`references/workspace-memory.md`](references/workspace-memory.md) | 代理 | 工作区偏好与历史选题 |
+| [`references/style-profile-template.md`](references/style-profile-template.md) | 代理 | 账号创作规律档案模板 |
+| [`docs/workflow.md`](docs/workflow.md) | 维护者 | 流程图 |
+| [`docs/conventions.md`](docs/conventions.md) | 维护者 | 目录、代码、文档、测试与提交规范 |
+| [`docs/iteration-plan.md`](docs/iteration-plan.md) | 维护者 | 迭代方案与进度 |
 
-`quality_check.py`默认仅检查文本与编译（含独立复核记录哈希时效与文字分区超长预警），图片检查需显式加`--check-images`。`apply_style.py`默认只应用画风，覆盖排版需显式加`--include-layout`。新作多文字区使用`text_regions`声明类型、位置和准确文字，不强制气泡在顶、解释在底。
+## 开发
+
+在源码仓根目录打开会话修改 Skill，完成后依次执行：
 
 ```bash
-# 单篇检查、整个工作区检查（全部对标与文章）与历史索引更新
-python3 scripts/quality_check.py --project "$PROJECT"
-python3 scripts/quality_check.py --workspace "$WORKSPACE"
-python3 scripts/project_memory.py sync --workspace "$WORKSPACE"
-
-# 修改 Skill 后，在源码仓根目录执行，再重新安装到工作区
-python3 -m unittest discover -s tests -v
-python3 scripts/evaluate.py --out reports/creative-evaluation.md
-(cd workspace && bash ../install.sh all --force)
+python3 -m unittest discover -s tests -v                   # 单元测试
+uvx ruff check scripts tests && uvx ruff format --check scripts tests   # 代码检查与格式
+python3 scripts/evaluate.py --out reports/creative-evaluation.md        # 合成回归案例
+(cd workspace && bash ../install.sh all --force)                        # 重新安装到工作区
 ```
+
+代码、文档、测试与提交规范见 [`docs/conventions.md`](docs/conventions.md)。
