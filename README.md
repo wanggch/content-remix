@@ -4,7 +4,7 @@
 
 ## 功能清单
 
-- **对标采集与拆解**：读取公众号链接或本地素材，分析标题、正文和配图。
+- **对标采集与拆解**：读取公众号链接或本地素材，分析标题、正文和配图。贴图和长文都能采集；长文会保留小标题、列表、引用、代码块与图片位置。长文目前只支持采集，创作流程仅覆盖贴图。
 - **选题与标题库**：从一个对标衍生 10 个不同主题，存档供多篇文章复用。
 - **分阶段创作**：确认标题后出大纲，确认大纲后写发布文案和逐图分镜。
 - **定位与画风复用**：参考账号定位、历史偏好和当前画风。
@@ -24,7 +24,7 @@ bash ../install.sh all --force
 
 ## 仓库与工作区结构
 
-本仓库仅维护可复用的 Skill 源码（`SKILL.md`、`scripts/`、`references/`、`evals/`、`tests/`、`docs/`、`install.sh`）；个人账号定位、对标素材与文章保存在独立工作区（如本地暂存的 `workspace/`，已列入 `.gitignore`，不随 Skill 分发）。流程图见 [docs/workflow.md](docs/workflow.md)，文件与目录规范见 [docs/conventions.md](docs/conventions.md)。
+本仓库仅维护可复用的 Skill 源码（`SKILL.md`、`scripts/`、`references/`、`evals/`、`tests/`、`docs/`、`install.sh`）；个人账号定位、对标素材与文章保存在独立工作区（如本地暂存的 `workspace/`，已列入 `.gitignore`，不随 Skill 分发）。一个账号一个工作区：宝妈贴图账号用 `workspace/`，长文账号用 `workspace-longform/`（同样已忽略）。流程图见 [docs/workflow.md](docs/workflow.md)，文件与目录规范见 [docs/conventions.md](docs/conventions.md)。
 
 工作区目录结构：
 
@@ -82,7 +82,7 @@ python3 scripts/apply_style.py --project "$PROJECT" --profile "$WORKSPACE/.conte
 以下命令中，`$WORKSPACE`为工作区，`$REFERENCE`为对标目录`$WORKSPACE/refs/对标主题`，`$PROJECT`为文章目录`$WORKSPACE/posts/日期-主题`。
 
 ```bash
-# 采集对标，写入 $REFERENCE/raw/
+# 采集对标，写入 $REFERENCE/raw/（只写 raw/，不创建文章目录）
 python3 scripts/ingest.py --url 'https://mp.weixin.qq.com/s/...' --out "$REFERENCE"
 # 标题、大纲确认后，由代理写入 cards.json，然后：
 python3 scripts/build_prompt.py --project "$PROJECT" --contract-only

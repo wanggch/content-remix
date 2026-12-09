@@ -81,6 +81,24 @@ class SkillTest(unittest.TestCase):
         self.assertLess(result.index("第一段"), result.index("images/01.png"))
         self.assertLess(result.index("images/01.png"), result.index("第二段"))
 
+    def test_parser_keeps_longform_structure(self):
+        mod = load_script("ingest")
+        parser = mod.ArticleParser()
+        parser.feed('''<div id="js_content"><p>导语。</p>
+        <h2><span>第一部分</span></h2><p>正文。</p><h3>小节</h3>
+        <ul><li><span>甲</span><br><br></li><li><span>乙</span></li></ul>
+        <ol><li><strong>步骤一</strong><span>：说明</span></li><li>步骤二</li></ol>
+        <blockquote><p>一句引用。</p></blockquote>
+        <pre><code><span>第一行</span><br><span>  缩进行</span></code></pre>
+        <img data-src="https://mmbiz.qpic.cn/one"><p>结尾。</p></div>''')
+        result = mod.render_text(parser.tokens, {"https://mmbiz.qpic.cn/one": {"index": 1, "local_path": "images/01.png"}})
+        for expected in ["#### 第一部分", "##### 小节", "- 甲", "- 乙", "1. 步骤一：说明", "2. 步骤二",
+                         "> 一句引用。", "```\n第一行\n  缩进行\n```", "![原文配图 01](images/01.png)"]:
+            self.assertIn(expected, result)
+        self.assertLess(result.index("导语"), result.index("#### 第一部分"))
+        self.assertLess(result.index("images/01.png"), result.index("结尾"))
+        self.assertNotIn("- 导语", result)
+
     def test_ingest_local_html_offline(self):
         mod = load_script("ingest")
         with tempfile.TemporaryDirectory() as tmp:
@@ -100,6 +118,8 @@ class SkillTest(unittest.TestCase):
             data = json.loads((root / "case/raw/source.json").read_text(encoding="utf-8"))
             self.assertEqual(data["status"], "ok")
             self.assertEqual(data["title"], "原创素材")
+            # 采集目标是对标目录，只写 raw/，不创建文章目录结构。
+            self.assertEqual(sorted(p.name for p in (root / "case").iterdir()), ["raw"])
 
     def test_screenshots_mode(self):
         with tempfile.TemporaryDirectory() as tmp:

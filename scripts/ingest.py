@@ -19,7 +19,8 @@ from typing import Any
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
       "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Safari/537.36")
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
-BREAK = {"p", "div", "section", "article", "li", "blockquote", "h1", "h2", "h3", "h4", "figure", "figcaption", "tr"}
+BREAK = {"p", "div", "section", "article", "li", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6", "figure", "figcaption", "tr"}
+HEADINGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
 
 
 def normalize_image_url(raw: str) -> str:
@@ -45,6 +46,9 @@ class ArticleParser(HTMLParser):
         self.tokens: list[tuple[str, str]] = []
         self.fallback_title = ""
         self.heading_title = ""
+        # 长文结构：列表栈（ul 为 None，ol 为当前序号）与代码块深度。
+        self.lists: list[int | None] = []
+        self.pre_depth: int | None = None
 
     def handle_starttag(self, tag: str, attr_list: list[tuple[str, str | None]]) -> None:
         a = dict(attr_list)
@@ -70,6 +74,23 @@ class ArticleParser(HTMLParser):
         if self.main_depth is not None and self.ignore_depth is None:
             if tag == "br":
                 self.tokens.append(("break", ""))
+            elif tag in HEADINGS:
+                # 正文小标题下沉两级，避免与 source.md 自身的 # / ## 标题冲突。
+                self.tokens.append(("prefix", "#" * min(int(tag[1]) + 2, 6) + " "))
+            elif tag in {"ul", "ol"}:
+                self.lists.append(None if tag == "ul" else 0)
+            elif tag == "li":
+                indent = "  " * max(len(self.lists) - 1, 0)
+                if self.lists and self.lists[-1] is not None:
+                    self.lists[-1] += 1
+                    self.tokens.append(("prefix", f"{indent}{self.lists[-1]}. "))
+                else:
+                    self.tokens.append(("prefix", f"{indent}- "))
+            elif tag == "blockquote":
+                self.tokens.append(("quote", "start"))
+            elif tag == "pre" and self.pre_depth is None:
+                self.pre_depth = depth
+                self.tokens.append(("code", "start"))
             if tag == "img":
                 url = normalize_image_url(str(a.get("data-src") or a.get("data-original") or a.get("src") or ""))
                 if url:
@@ -79,8 +100,18 @@ class ArticleParser(HTMLParser):
         if tag in VOID:
             return  # 自闭合 <img/> 也会触发结束回调，但它没有入栈。
         depth = len(self.stack)
-        if self.main_depth is not None and depth >= self.main_depth and self.ignore_depth is None and tag in BREAK:
-            self.tokens.append(("break", ""))
+        if self.main_depth is not None and depth >= self.main_depth and self.ignore_depth is None:
+            if tag in BREAK:
+                self.tokens.append(("break", ""))
+            if tag in HEADINGS or tag == "li":
+                self.tokens.append(("prefix", ""))
+            elif tag in {"ul", "ol"} and self.lists:
+                self.lists.pop()
+            elif tag == "blockquote":
+                self.tokens.append(("quote", "end"))
+            elif tag == "pre" and self.pre_depth is not None and depth <= self.pre_depth:
+                self.pre_depth = None
+                self.tokens.append(("code", "end"))
         if self.title_depth is not None and depth <= self.title_depth:
             self.title_depth = None
         if self.author_depth is not None and depth <= self.author_depth:
@@ -103,8 +134,13 @@ class ArticleParser(HTMLParser):
                 self.heading_title += clean.strip()
         if self.author_depth is not None and clean.strip():
             self.author += clean.strip()
-        if self.main_depth is not None and self.ignore_depth is None and clean.strip():
-            self.tokens.append(("text", clean.strip()))
+        if self.main_depth is not None and self.ignore_depth is None:
+            if self.pre_depth is not None:
+                # 代码块保留原有空格，只去掉回车。
+                if data.strip():
+                    self.tokens.append(("text", data.replace("\r", "")))
+            elif clean.strip():
+                self.tokens.append(("text", clean.strip()))
 
 
 def decode_html(data: bytes, content_type: str = "") -> str:
@@ -159,13 +195,52 @@ def image_suffix(data: bytes, content_type: str) -> str | None:
 def render_text(tokens: list[tuple[str, str]], images: dict[str, dict[str, Any]]) -> str:
     lines: list[str] = []
     current = ""
+    prefix = ""      # 小标题或列表项标记，只加在元素内第一行文字前
+    quote = 0        # 引用嵌套深度
+    code: list[str] | None = None
+
+    def flush() -> None:
+        nonlocal current, prefix
+        text = current.strip()
+        current = ""
+        if not text:
+            return
+        if prefix:
+            text, prefix = prefix + text, ""
+        lines.append("> " * quote + text if quote else text)
+
     for kind, value in tokens:
+        if code is not None:
+            if kind == "text":
+                current += value
+            elif kind == "break":
+                code.append(current.rstrip())
+                current = ""
+            elif kind == "code" and value == "end":
+                code.append(current.rstrip())
+                current = ""
+                while code and not code[-1].strip():
+                    code.pop()
+                while code and not code[0].strip():
+                    code.pop(0)
+                if code:
+                    lines.append("```\n" + "\n".join(code) + "\n```")
+                code = None
+            continue
         if kind == "text":
             current += value
+        elif kind == "prefix":
+            flush()
+            prefix = value
+        elif kind == "quote":
+            flush()
+            quote = quote + 1 if value == "start" else max(quote - 1, 0)
+        elif kind == "code":
+            flush()
+            if value == "start":
+                code = []
         else:
-            if current.strip():
-                lines.append(current.strip())
-            current = ""
+            flush()
             if kind == "image":
                 obj = images.get(value)
                 if obj:
@@ -174,8 +249,10 @@ def render_text(tokens: list[tuple[str, str]], images: dict[str, dict[str, Any]]
                         lines.append(f"![原文配图 {nr:02d}]({obj['local_path']})")
                     else:
                         lines.append(f"[原文配图 {nr:02d}（本地下载失败；原始地址）]({value})")
-    if current.strip():
-        lines.append(current.strip())
+    if code is not None:
+        current = "\n".join(code + [current])
+        code = None
+    flush()
     # 文本与图片共享同一 token 序列，整理段落时仍保留原文图文顺序。
     return "\n\n".join(line for line in lines if line.strip())
 
@@ -187,7 +264,7 @@ def main() -> int:
     group.add_argument("--html", help="浏览器保存的本地 HTML")
     group.add_argument("--text", help="已有的 txt/md 原文")
     ap.add_argument("--screenshots", nargs="+", help="完整文章截图，按阅读顺序")
-    ap.add_argument("--out", required=True, help="输出项目目录")
+    ap.add_argument("--out", required=True, help="对标目录（如 refs/对标主题），素材写入其下 raw/")
     ap.add_argument("--max-images", type=int, default=30)
     args = ap.parse_args()
     if not any([args.url, args.html, args.text, args.screenshots]):
@@ -204,8 +281,6 @@ def main() -> int:
     source_dir = resolve(root, SOURCE)
     (source_dir / "images").mkdir(parents=True, exist_ok=True)
     (source_dir / "screenshots").mkdir(parents=True, exist_ok=True)
-    for name in ["创作资料", "记录", "图片"]:
-        (root / name).mkdir(exist_ok=True)
 
     warnings: list[str] = []
     title, author, article_text = "", "", ""

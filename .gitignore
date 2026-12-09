@@ -33,6 +33,7 @@ Thumbs.db
 dist/
 reports/
 workspace/
+workspace-*/
 
 # Generated intermediate images (not deliverables)
 posts/*/.tmp/

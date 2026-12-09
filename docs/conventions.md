@@ -5,8 +5,8 @@
 ## 1. 两层边界
 
 - **Skill 源码仓（本仓库根目录）**：只存放可复用的 Skill 代码、规则、测试与文档（`SKILL.md`、`README.md`、`requirements.txt`、`install.sh`、`scripts/`、`references/`、`evals/`、`tests/`、`docs/`）。
-- **创作工作区（如本地 `workspace/` 或独立外部目录）**：存放个人账号记忆（`.content-remix/`）、对标库（`refs/`）、原创文章（`posts/`）及通过 `install.sh` 安装的本地副本（`.agents/`、`.claude/`）。
-- 个人数据、本地安装副本与生成报告统一由 `.gitignore` 忽略（`workspace/`、`.agents/`、`.claude/`、`dist/`、`reports/`），不提交进 Skill 源码仓。
+- **创作工作区（如本地 `workspace/` 或独立外部目录）**：一个账号一个工作区，不同账号的定位、偏好与历史选题互不共用（如宝妈贴图账号用 `workspace/`，长文账号用 `workspace-longform/`）。存放个人账号记忆（`.content-remix/`）、对标库（`refs/`）、原创文章（`posts/`）及通过 `install.sh` 安装的本地副本（`.agents/`、`.claude/`）。
+- 个人数据、本地安装副本与生成报告统一由 `.gitignore` 忽略（`workspace/`、`workspace-*/`、`.agents/`、`.claude/`、`dist/`、`reports/`），不提交进 Skill 源码仓。
 
 ## 2. 目录与命名约定
 
